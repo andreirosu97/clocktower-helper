@@ -216,22 +216,27 @@ const hostActs = {
 function renderHost() {
   const inPlay = id => S.players.filter(p => p.role === id || p.shown === id);
   const setup = S.players.map(p => role(p.role)).filter(r => r?.setup).map(r => r.name);
-  const card = p => `<button class="card${p.dead ? ' dead' : ''}${p.awake ? ' awake' : ''}${isEvil(p) ? ' evil' : ''}" data-act="p" data-id="${esc(p.id)}">
+  const N = S.players.length, R = N > 10 ? 44 : 40; // seat circle radius, % of the box
+  const card = (p, i) => `<button class="card${p.dead ? ' dead' : ''}${p.awake ? ' awake' : ''}${isEvil(p) ? ' evil' : ''}" data-act="p" data-id="${esc(p.id)}"
+      style="left:${(50 + R * Math.sin(2 * Math.PI * i / N)).toFixed(2)}%;top:${(50 - R * Math.cos(2 * Math.PI * i / N)).toFixed(2)}%">
       <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>(sees ${esc(role(p.shown)?.name)})</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? 'vote used ' : ''}${esc(p.tags)}</small>
       ${p.reply ? `<em>chose: ${esc(p.reply.join(', '))}</em>` : ''}</button>`;
-  const steps = S.phase === 'night' && S.script ? nightSteps(S.script.roles, S.sheet || {}, S.n === 1) : [];
+  const night = S.phase === 'night' ? S.n : S.n + 1; // by day, preview the coming night
+  const steps = S.script ? nightSteps(S.script.roles, S.sheet || {}, night === 1) : [];
+  const roleRow = r => `<li class="${inPlay(r.id).length ? 'in' : ''}">${icon(r)}<b>${esc(r.name)}</b><small>${esc(r.ability)}</small></li>`;
+  const scroll = [...app.querySelectorAll('aside')].map(e => e.scrollTop);
   const step = s => {
     const who = s.id === 'minioninfo' ? S.players.filter(p => role(p.role)?.team === 'minion')
       : s.id === 'demoninfo' ? S.players.filter(p => role(p.role)?.team === 'demon') : inPlay(s.id);
-    return who.length ? `<li class="${S.done[s.id] ? 'done' : ''}">
+    return `<li class="${who.length ? '' : 'off '}${S.done[s.id] ? 'done' : ''}">
       <label class="chk"><input type="checkbox" data-act="done" data-id="${esc(s.id)}"${S.done[s.id] ? ' checked' : ''}> ${icon(role(s.id))}<b>${esc(s.name)}</b></label>
       <small>${esc(tidy(s.reminder))}</small>
       <div class="row">${who.map(p => `<span class="who">
         <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? '💀 ' : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' (thinks)' : ''}</button>
         <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? 'Sleep' : 'Wake'}</button>
-        ${p.reply ? `<em>chose: ${esc(p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>` : '';
+        ${p.reply ? `<em>chose: ${esc(p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>`;
   };
   app.innerHTML = `
     <header>
@@ -250,8 +255,12 @@ function renderHost() {
       ${setup.length ? `<p class="warn">Setup-changing characters in play: ${esc(setup.join(', '))}. Adjust roles by hand.</p>` : ''}
       <p><small>Keep this screen hidden from players. Tap a player to edit, reorder seats, or message them.</small></p>
     </details>
-    <section class="cards">${S.players.map(card).join('') || '<p>Waiting for players to join…</p>'}</section>
-    ${S.phase === 'night' ? `<h2>Night ${S.n} order</h2><ol class="steps">${steps.map(step).join('') || '<li>No night steps for the roles in play.</li>'}</ol>` : ''}`;
+    <div class="board">
+      <aside><h2>Characters</h2>${TEAMS.map(t => { const rs = S.script?.roles.filter(r => r.team === t) || []; return rs.length ? `<h3>${t}</h3><ul class="roles">${rs.map(roleRow).join('')}</ul>` : ''; }).join('') || '<p><small>Load a script in Setup.</small></p>'}</aside>
+      <section class="circle">${S.players.map(card).join('') || '<p class="empty">Waiting for players to join…</p>'}</section>
+      <aside><h2>Night ${night} order</h2><ol class="steps">${steps.map(step).join('') || '<li><small>No script loaded.</small></li>'}</ol></aside>
+    </div>`;
+  app.querySelectorAll('aside').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
   $('#setup').ontoggle = e => { setupOpen = e.target.open; };
   $('#file').onchange = e => e.target.files[0] && loadScript(e.target.files[0]);
   if (dlg.open) {
@@ -390,7 +399,7 @@ function renderHome() {
   };
 }
 
-function render() { (mode === 'host' ? renderHost : mode === 'player' ? renderPlayer : renderHome)(); }
+function render() { app.className = mode || ''; (mode === 'host' ? renderHost : mode === 'player' ? renderPlayer : renderHome)(); }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
