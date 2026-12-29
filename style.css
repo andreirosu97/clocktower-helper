@@ -1,0 +1,71 @@
+:root {
+  --bg: #14110f; --panel: #211c18; --line: #3a322b; --ink: #ece3d4; --dim: #a39683;
+  --gold: #d9a441; --good: #4f8fd6; --evil: #c8423b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, sans-serif; }
+main { max-width: 1100px; margin: auto; padding: 12px; }
+h1, h2, h3 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; margin: .6em 0 .3em; }
+h1 { font-size: 1.4rem; margin: 0; } h2 { font-size: 1.15rem; color: var(--gold); } h3 { font-size: 1rem; }
+small { color: var(--dim); } em { color: var(--gold); font-style: normal; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+header b { color: var(--gold); }
+.grow { flex: 1; } .st { color: var(--dim); font-size: .85rem; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: .6em 0; }
+.warn { color: var(--gold); }
+
+button, input, select, textarea {
+  font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-height: 44px;
+}
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--gold); border-color: var(--gold); color: #1b1408; font-weight: 600; }
+button.danger { color: var(--evil); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+input[type=checkbox] { min-height: 0; width: 22px; height: 22px; padding: 0; accent-color: var(--gold); }
+input[type=number] { width: 70px; }
+textarea { width: 100%; }
+label { color: var(--dim); font-size: .9rem; }
+.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 1rem; }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+summary { cursor: pointer; text-transform: capitalize; padding: 4px 0; }
+
+.center { max-width: 380px; margin: 6vh auto; text-align: center; }
+.center form { display: grid; gap: 10px; margin-top: 28px; padding: 16px; background: var(--panel); border-radius: 12px; }
+.center form input { background: var(--bg); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin: 12px 0; }
+.card { position: relative; display: grid; gap: 2px; text-align: left; border-left: 4px solid var(--good); }
+.card.evil { border-left-color: var(--evil); }
+.card.dead { opacity: .55; }
+.card.awake { box-shadow: 0 0 0 2px var(--gold); }
+.dot { position: absolute; top: 10px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.dot.on { background: #58b368; }
+
+.steps { padding-left: 1.4em; }
+.steps li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.steps li.done { opacity: .45; }
+.who { display: inline-flex; align-items: center; gap: 4px; }
+
+dialog { width: min(640px, 94vw); background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+dialog::backdrop { background: #000a; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 label { display: grid; gap: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink); }
+
+.mine { display: grid; gap: 6px; width: 100%; padding: 22px; font-size: 1.05rem; text-align: center; }
+.mine b { font: 600 1.6rem Georgia, serif; }
+.mine.good { border-color: var(--good); } .mine.evil { border-color: var(--evil); }
+.town { padding-left: 1.6em; } .town .dead { color: var(--dim); text-decoration: line-through; }
+.sheet { list-style: none; padding: 0; margin: 0; text-align: left; } .sheet li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+
+.overlay { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 24px; text-align: center; }
+.overlay.sleep { background: #000; color: #2a2a2a; display: grid; place-items: center; }
+.overlay.sleep small { color: #222; }
+.overlay.wake { background: var(--bg); }
+.overlay.flash { animation: flash .9s; }
+.big { font-size: 1.4rem; }
+@keyframes flash { 0%, 40% { background: #fff; } 20%, 60% { background: var(--bg); } }
+@media (prefers-reduced-motion: reduce) { .overlay.flash { animation: none; } }
