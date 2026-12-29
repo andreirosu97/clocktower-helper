@@ -18,7 +18,7 @@ const langBtn = () => `<button data-act="lang" class="lang" aria-label="Language
 const phaseLabel = (phase, n) => phase === 'lobby' ? T_('lobby') : `${T_(phase)} ${+n}`;
 
 /* ───────── Storyteller (host) ───────── */
-let S = null, dlgPid = null, setupOpen = true;
+let S = null, dlgPid = null;
 const conns = new Map(); // player id -> connection
 let fails = 0, lockedUntil = 0; // wrong-password throttle: 10 misses locks joins for a minute
 
@@ -180,7 +180,10 @@ dlg.addEventListener('change', e => {
 });
 
 const hostActs = {
-  night() { setupOpen = false; S.phase = 'night'; S.n++; S.done = {}; S.players.forEach(p => setAwake(p)); sync(); },
+  night() {
+    if (S.phase === 'lobby' && (!S.sent || S.players.some(p => !p.role)) && !confirm(t('startAnyway'))) return;
+    S.phase = 'night'; S.n++; S.done = {}; S.players.forEach(p => setAwake(p)); sync(); },
+  toSetup() { S.phase = 'lobby'; S.players.forEach(p => setAwake(p)); sync(); },
   day() { S.phase = 'day'; S.players.forEach(p => setAwake(p)); sync(); },
   deal() {
     if (!S.script) return alert(t('loadFirst'));
@@ -263,34 +266,52 @@ function renderHost() {
         <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
         ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>`;
   };
-  app.innerHTML = `
-    <header>
+  const head = right => `<header>
       <h1>${T_('room')} <b>${esc(S.key)}</b></h1><span>${T_('password')} <b>${esc(S.pw)}</b></span><span class="st">${T_(status)}</span>
-      <span class="grow"></span>
-      <b>${phaseLabel(S.phase, S.n)}</b>
+      <span class="grow"></span>${right}${langBtn()}
+    </header>`;
+  const teams = cls => TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || [];
+    return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="${cls}">${rs.map(roleRow).join('')}</ul>` : ''; }).join('');
+  const spreadLine = S.script ? `<p class="spread"><small>${T_('spread', N)}</small>${spread}</p>` : '';
+  if (lobby) {
+    // ── Setup stage: script, seats, town, deal. No night tools here.
+    const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
+    app.innerHTML = `${head(`<b>${T_('setup')}</b><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
+      <div class="setup">
+        <section><h2>1. ${T_('s1')}</h2>
+          <p class="row"><select id="preset"><option value="">${T_('preset')}</option>${Object.entries(PRESETS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></p>
+          <p class="row"><label>${T_('scriptFile')} <input type="file" id="file" accept=".json,application/json"></label></p>
+          <p><b>${esc(S.script?.name || t('noScript'))}</b></p></section>
+        <section><h2>2. ${T_('s2', N)}</h2>
+          <div class="seats">${S.players.map(seat).join('') || `<p><small>${T_('waiting')}</small></p>`}</div>
+          <p><small>${T_('playersHint')}</small></p></section>
+        <section class="wide"><h2>3. ${T_('s3')}</h2>
+          ${S.script ? `${spreadLine}<p><small>${T_('pickHint')}</small></p>${teams('roles pick')}` : `<p><small>${T_('loadHint')}</small></p>`}</section>
+        <section class="wide"><h2>4. ${T_('s4')}</h2>
+          ${setup.length ? `<p class="warn">${T_('setupWarn', setup.join(', '))}</p>` : ''}
+          <p class="row">
+            <button data-act="deal">${T_('deal')}</button>
+            <button data-act="sendRoles"${S.sent ? ' disabled' : ''}>${S.sent ? T_('rolesSent') : T_('sendRoles')}</button>
+            <span class="grow"></span>
+            <button data-act="night" class="primary big">${S.n ? T_('startNight', S.n + 1) : T_('startGame')} ▶</button>
+          </p><p><small>${T_('hint')}</small></p></section>
+      </div>`;
+    $('#file').onchange = e => e.target.files[0] && loadScript(e.target.files[0]);
+    $('#preset').onchange = e => e.target.value && loadScript(e.target.value);
+  } else {
+    // ── Game stage: board only.
+    app.innerHTML = `${head(`<b>${phaseLabel(S.phase, S.n)}</b>
       ${S.phase === 'night' ? `<button data-act="day" class="primary">${T_('startDay')}</button>` : `<button data-act="night" class="primary">${T_('startNight', S.n + 1)}</button>`}
-      ${langBtn()}
-    </header>
-    <details id="setup"${setupOpen ? ' open' : ''}><summary>${T_('setup')} — ${esc(S.script?.name || t('noScript'))}</summary>
-      <p class="row">
-        <select id="preset"><option value="">${T_('preset')}</option>${Object.entries(PRESETS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
-        <label>${T_('scriptFile')} <input type="file" id="file" accept=".json,application/json"></label>
-        <button data-act="deal">${T_('deal')}</button>
-        <button data-act="sendRoles"${S.sent ? ' disabled' : ''}>${S.sent ? T_('rolesSent') : T_('sendRoles')}</button>
-        <span class="grow"></span><button data-act="close" class="danger">${T_('closeRoom')}</button>
-      </p>
-      ${setup.length ? `<p class="warn">${T_('setupWarn', setup.join(', '))}</p>` : ''}
-      <p><small>${T_('hint')}</small></p>
-    </details>
-    <div class="board">
-      <aside><h2>${T_('characters')}</h2>${S.script ? `<p class="spread"><small>${T_('spread', N)}</small>${spread}</p>${lobby ? `<p><small>${T_('pickHint')}</small></p>` : ''}` : ''}${TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || []; return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="roles">${rs.map(roleRow).join('')}</ul>` : ''; }).join('') || `<p><small>${T_('loadHint')}</small></p>`}</aside>
-      <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}</section>
-      <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
-    </div>`;
-  app.querySelectorAll('aside').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
-  $('#setup').ontoggle = e => { setupOpen = e.target.open; };
-  $('#file').onchange = e => e.target.files[0] && loadScript(e.target.files[0]);
-  $('#preset').onchange = e => e.target.value && loadScript(e.target.value);
+      <details class="menu"><summary aria-label="${T_('menu')}">⚙</summary><div>
+        <button data-act="toSetup">${T_('backSetup')}</button>
+        <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
+      <div class="board">
+        <aside><h2>${T_('characters')}</h2>${spreadLine}${teams('roles')}</aside>
+        <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}</section>
+        <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
+      </div>`;
+    app.querySelectorAll('aside').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
+  }
   if (dlg.open) {
     const p = player(dlgPid);
     $('#reply').textContent = !p ? '' : p.reply ? t('chose', p.reply.join(', ')) : p.awake ? t('awake') : t('asleep');
