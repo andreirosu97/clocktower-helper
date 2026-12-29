@@ -84,6 +84,13 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .card small { font-size: .85em; }
 .sheet li { overflow: hidden; } .sheet .ico { float: left; margin-right: 10px; }
 .mine .ico { width: 140px; height: 140px; margin: auto; }
+.mk { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border: 1px solid var(--gold); border-radius: 10px; background: #000c; color: var(--ink); font-size: .8em; white-space: nowrap; }
+.mk .ico, .chips .ico { width: 1.5em; height: 1.5em; }
+.card { overflow: visible; }
+.mks { position: absolute; top: calc(100% - 5px); left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; width: 150%; pointer-events: none; }
+.bluffs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
+.chips button { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 20px; }
+.cardt { font-size: 1.8rem; margin: .2em 0 .5em; }
 .steps { padding-left: 1.4em; }
 .steps li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .steps li.done { opacity: .45; }

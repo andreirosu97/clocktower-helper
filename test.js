@@ -35,4 +35,5 @@ assert.equal(script.roles[2].image, null);
 assert.deepEqual(parseScript([{ id: 'x', team: 'minion', image: ['https://a/e.png', 'https://a/g.png', 'javascript:1'] }]).roles[0].image, ['https://a/g.png', 'https://a/e.png']);
 assert.equal(script.roles[0].custom, false);
 assert.equal(parseScript([{ id: 'imp', ability: 'mine' }], official).roles[0].custom, true);
+assert.deepEqual(parseScript([{ id: 'x', reminders: ['A', 'B'], remindersGlobal: ['B', 'C'] }]).roles[0].reminders, ['A', 'B', 'C']);
 console.log('ok');

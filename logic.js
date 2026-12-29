@@ -53,7 +53,9 @@ function parseScript(json, official = {}) {
     const custom = typeof o.ability === 'string'; // script wrote its own text: never swap in a translation
     roles.push({
       id, name: String(r.name || o.id), team: String(r.team || 'unknown'), ability: String(r.ability || ''),
-      image: images(r, id), custom, setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
+      image: images(r, id), custom,
+      reminders: [...new Set([].concat(r.reminders || [], r.remindersGlobal || []).map(String))].slice(0, 12),
+      setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
       firstNightReminder: String(r.firstNightReminder || ''), otherNightReminder: String(r.otherNightReminder || ''),
     });
   }

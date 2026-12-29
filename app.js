@@ -52,7 +52,14 @@ function startHost() {
   sync();
 }
 
-const newPlayer = (id, name) => ({ id, name, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', awake: false, msg: null, reply: null });
+const newPlayer = (id, name) => ({ id, name, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', marks: [], awake: false, msg: null, reply: null });
+// Info cards the storyteller can show; each phone renders the card in its own language.
+const CARDS = ['thisIsDemon', 'theseAreMinions', 'notInPlay', 'youAre', 'thisPlayerIs', 'selectedYou', 'useAbility', 'makeChoice', 'nominatedToday', 'votedToday', 'yes', 'no'];
+// Demon bluffs: up to 3 good characters that are not in town.
+const bluffPool = () => (S.script?.roles || []).filter(r => (r.team === 'townsfolk' || r.team === 'outsider') && !(S.bag || []).includes(r.id) && !S.players.some(p => p.role === r.id));
+const bluffs = () => (S.bluffs || []).filter(id => bluffPool().some(r => r.id === id));
+// Reminder token "roleId|text" -> chip
+const markChip = v => { const i = v.indexOf('|'); return `<span class="mk">${icon(role(v.slice(0, i)))}${esc(v.slice(i + 1))}</span>`; };
 
 function hostMsg(c, m) {
   if (!m || typeof m !== 'object' || c.rejected) return;
@@ -105,6 +112,7 @@ async function loadScript(src) {
     S.sheet = sheet;
     S.script = parseScript(json, Object.fromEntries(roles.map(r => [r.id, r])));
     S.bag = [];
+    S.bluffs = [];
     sync();
   } catch (e) { alert(t('scriptFail', e.message)); }
 }
@@ -140,6 +148,12 @@ function openDlg(pid, step) {
   const isTeam = tm => q => role(q.role)?.team === tm;
   const pre = step === 'minioninfo' ? t('minionPre', names(isTeam('demon')), names(isTeam('minion')))
     : step === 'demoninfo' ? t('demonPre', names(isTeam('minion'))) : '';
+  // Info steps arrive with the right card and picks already ticked.
+  const preCard = step === 'minioninfo' ? 'thisIsDemon' : step === 'demoninfo' ? 'notInPlay' : '';
+  const preRoles = step === 'demoninfo' ? bluffs() : [];
+  const prePlayers = step === 'minioninfo' ? S.players.filter(isTeam('demon')).map(q => q.name) : [];
+  const town = (S.script?.roles || []).filter(r => (S.bag || []).includes(r.id) || S.players.some(q => q.role === r.id) || r.team === 'fabled');
+  const marks = p.marks || [];
   dlg.innerHTML = `<form method="dialog">
     <h2>${esc(p.name)}</h2>
     <div class="grid2">
@@ -150,6 +164,10 @@ function openDlg(pid, step) {
       </select></label>
       <label>${T_('reminders')} <input name="tags" value="${esc(p.tags)}" placeholder="${T_('tagsPh')}"></label>
     </div>
+    <details${marks.length ? ' open' : ''}><summary>${T_('markers')}</summary><div class="chips">${town.flatMap(r => (r.reminders || []).map(x => {
+      const v = r.id + '|' + x;
+      return `<label><input type="checkbox" name="mk" value="${esc(v)}"${marks.includes(v) ? ' checked' : ''}>${icon(r)}${esc(x)}</label>`;
+    })).join('') || `<small>${T_('noMarkers')}</small>`}</div></details>
     <p class="row">
       <label class="chk"><input type="checkbox" name="dead"${p.dead ? ' checked' : ''}> ${T_('dead')}</label>
       <label class="chk"><input type="checkbox" name="voteUsed"${p.voteUsed ? ' checked' : ''}> ${T_('ghostVote')}</label>
@@ -159,11 +177,12 @@ function openDlg(pid, step) {
       <button type="button" data-act="kick" class="danger">${T_('remove')}</button>
     </p>
     <h3>${T_('nightMsg')}</h3>
+    <p class="row"><label>${T_('card')} <select name="card"><option value="">—</option>${CARDS.map(k => `<option value="${k}"${k === preCard ? ' selected' : ''}>${T_('card_' + k)}</option>`).join('')}</select></label></p>
     <textarea name="text" rows="2" placeholder="${T_('textPh')}">${esc(pre)}</textarea>
-    <details><summary>${T_('showChars')}</summary><div class="chips">${(S.script?.roles || []).map(r =>
-      `<label><input type="checkbox" name="mr" value="${esc(r.id)}">${esc(r.name)}</label>`).join('')}</div></details>
-    <details><summary>${T_('showPlayers')}</summary><div class="chips">${S.players.map(q =>
-      `<label><input type="checkbox" name="mp" value="${esc(q.name)}">${esc(q.name)}</label>`).join('')}</div></details>
+    <details${preRoles.length ? ' open' : ''}><summary>${T_('showChars')}</summary><div class="chips">${(S.script?.roles || []).map(r =>
+      `<label><input type="checkbox" name="mr" value="${esc(r.id)}"${preRoles.includes(r.id) ? ' checked' : ''}>${esc(r.name)}</label>`).join('')}</div></details>
+    <details${prePlayers.length ? ' open' : ''}><summary>${T_('showPlayers')}</summary><div class="chips">${S.players.map(q =>
+      `<label><input type="checkbox" name="mp" value="${esc(q.name)}"${prePlayers.includes(q.name) ? ' checked' : ''}>${esc(q.name)}</label>`).join('')}</div></details>
     <p class="row">${T_('askChoose')}
       <input type="number" name="askN" value="1" min="1" max="5">
       <select name="askKind"><option value="">${T_('nothing')}</option><option value="players">${T_('askPlayers')}</option><option value="roles">${T_('askRoles')}</option></select>
@@ -181,13 +200,14 @@ function openDlg(pid, step) {
 
 dlg.addEventListener('change', e => {
   const p = player(dlgPid), f = dlg.querySelector('form');
-  if (!p || !['role', 'shown', 'evil', 'dead', 'voteUsed', 'tags'].includes(e.target.name)) return;
+  if (!p || !['role', 'shown', 'evil', 'dead', 'voteUsed', 'tags', 'mk'].includes(e.target.name)) return;
   p.role = f.role.value || null;
   p.shown = f.shown.value || null;
   p.evil = f.evil.value === '' ? null : f.evil.value === '1';
   p.dead = f.dead.checked;
   p.voteUsed = f.voteUsed.checked;
   p.tags = f.tags.value.slice(0, 80);
+  p.marks = [...f.querySelectorAll('[name=mk]:checked')].map(i => i.value);
   sync();
 });
 
@@ -206,6 +226,7 @@ const hostActs = {
     const ids = bag.length ? shuffle(bag).slice(0, n) : deal(S.script.roles, n);
     if (!bag.length) S.bag = ids.filter(Boolean); // a random deal defines the town
     S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; });
+    if (bluffs().length < 3) S.bluffs = shuffle(bluffPool()).slice(0, 3).map(r => r.id);
     sync();
   },
   sendRoles() { S.sent = true; sync(); },
@@ -221,6 +242,8 @@ const hostActs = {
     S.players.push({ ...newPlayer('bot-' + crypto.randomUUID(), '🤖 Bot ' + n), bot: true });
     sync();
   },
+  bluff(d) { const b = S.bluffs = bluffs(), i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else if (b.length < 3) b.push(d.id); sync(); },
+  bluffRandom() { S.bluffs = shuffle(bluffPool()).slice(0, 3).map(r => r.id); sync(); },
   bag(d) { const b = S.bag ||= [], i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else b.push(d.id); sync(); },
   p(d) { openDlg(d.id, d.step); },
   tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
@@ -244,7 +267,8 @@ const hostActs = {
   send() {
     const f = dlg.querySelector('form'), vals = n => [...f.querySelectorAll(`[name=${n}]:checked`)].map(i => i.value);
     setAwake(player(dlgPid), {
-      mid: Date.now(), text: f.text.value.slice(0, 500), roles: vals('mr'), players: vals('mp'),
+      mid: Date.now(), card: CARDS.includes(f.card.value) ? f.card.value : null,
+      text: f.text.value.slice(0, 500), roles: vals('mr'), players: vals('mp'),
       ask: f.askKind.value ? { kind: f.askKind.value, n: Math.max(1, Math.min(5, +f.askN.value || 1)) } : null,
     });
     sync();
@@ -263,6 +287,7 @@ function renderHost() {
       <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>${T_('sees', role(p.shown)?.name)}</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? T_('voteUsed') + ' ' : ''}${esc(p.tags)}</small>
+      ${p.marks?.length ? `<span class="mks">${p.marks.map(markChip).join('')}</span>` : ''}
       ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</button>`;
   const night = S.phase === 'night' ? S.n : S.n + 1; // by day, preview the coming night
   const steps = S.script ? nightSteps(S.script.roles, S.sheet || {}, night === 1) : [];
@@ -292,6 +317,8 @@ function renderHost() {
   const teams = cls => TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || [];
     return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="${cls}">${rs.map(roleRow).join('')}</ul>` : ''; }).join('');
   const spreadLine = S.script ? `<p class="spread"><small>${T_('spread', N)}</small>${spread}</p>` : '';
+  const bl = bluffs();
+  const bluffLine = bl.length ? `<p class="bluffs"><small>${T_('bluffsT')}:</small> ${bl.map(id => `<span class="mk">${icon(role(id))}${esc(role(id).name)}</span>`).join(' ')}</p>` : '';
   if (lobby) {
     // ── Setup stage: script, seats, town, deal. No night tools here.
     const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
@@ -307,7 +334,11 @@ function renderHost() {
           <p><button data-act="bot">+ ${T_('addBot')}</button></p></section>
         <section class="wide"><h2>3. ${T_('s3')}</h2>
           ${S.script ? `${spreadLine}<p><small>${T_('pickHint')}</small></p>${teams('roles pick')}` : `<p><small>${T_('loadHint')}</small></p>`}</section>
-        <section class="wide"><h2>4. ${T_('s4')}</h2>
+        <section class="wide"><h2>4. ${T_('bluffsT')} <small>${bl.length}/3</small></h2>
+          <p><small>${T_('bluffsHint')}</small></p>
+          <div class="chips">${bluffPool().map(r => `<button data-act="bluff" data-id="${esc(r.id)}" class="${bl.includes(r.id) ? 'primary' : ''}">${icon(r)} ${esc(r.name)}</button>`).join('')}</div>
+          <p><button data-act="bluffRandom">${T_('random')}</button></p></section>
+        <section class="wide"><h2>5. ${T_('s4')}</h2>
           ${setup.length ? `<p class="warn">${T_('setupWarn', setup.join(', '))}</p>` : ''}
           <p class="row">
             <button data-act="deal">${T_('deal')}</button>
@@ -326,7 +357,7 @@ function renderHost() {
         <button data-act="toSetup">${T_('backSetup')}</button>
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
       <div class="board">
-        <aside><h2>${T_('characters')}</h2>${spreadLine}${teams('roles')}</aside>
+        <aside><h2>${T_('characters')}</h2>${spreadLine}${bluffLine}${teams('roles')}</aside>
         <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}</section>
         <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
       </div>`;
@@ -413,6 +444,7 @@ function renderPlayer() {
     const ask = m.ask, opts = !ask ? [] : ask.kind === 'players' ? V.town.map(q => q.name) : V.roles.map(x => x.name);
     overlay = `<div class="overlay wake${flash ? ' flash' : ''}">
       <h1>${T_('openEyes')}</h1>
+      ${CARDS.includes(m.card) ? `<h2 class="cardt">${T_('card_' + m.card)}</h2>` : ''}
       ${m.text ? `<p class="big">${esc(m.text)}</p>` : ''}
       ${m.players?.length ? `<p class="big">${m.players.map(esc).join(' · ')}</p>` : ''}
       ${m.roles?.length ? `<ul class="sheet">${m.roles.map(r).filter(Boolean).map(roleLine).join('')}</ul>` : ''}
