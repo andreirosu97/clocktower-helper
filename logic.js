@@ -50,9 +50,10 @@ function parseScript(json, official = {}) {
     if (o.id === '_meta') { name = String(o.name || name); continue; }
     const id = norm(o.id);
     const r = { ...official[id], ...o };
+    const custom = typeof o.ability === 'string'; // script wrote its own text: never swap in a translation
     roles.push({
       id, name: String(r.name || o.id), team: String(r.team || 'unknown'), ability: String(r.ability || ''),
-      image: images(r, id), setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
+      image: images(r, id), custom, setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
       firstNightReminder: String(r.firstNightReminder || ''), otherNightReminder: String(r.otherNightReminder || ''),
     });
   }

@@ -33,4 +33,6 @@ assert.deepEqual(nightSteps(script.roles, sheet, false).map(s => s.id), ['monk',
 assert.deepEqual(script.roles[0].image, ['https://release.botc.app/resources/characters/tb/imp_g.webp', 'https://release.botc.app/resources/characters/tb/imp_e.webp']);
 assert.equal(script.roles[2].image, null);
 assert.deepEqual(parseScript([{ id: 'x', team: 'minion', image: ['https://a/e.png', 'https://a/g.png', 'javascript:1'] }]).roles[0].image, ['https://a/g.png', 'https://a/e.png']);
+assert.equal(script.roles[0].custom, false);
+assert.equal(parseScript([{ id: 'imp', ability: 'mine' }], official).roles[0].custom, true);
 console.log('ok');

@@ -12,7 +12,9 @@ Unofficial fan tool. Not affiliated with The Pandemonium Institute. Character te
 4. **Start night**: work down the night order. **Wake** buzzes that player's phone; tap their name to send text, characters, players, or ask them to choose.
 5. Tap a player card any time to mark dead, ghost vote, reminders, change role, or set what the player *sees* (Drunk, Lunatic, Marionette).
 
-Interface is in English and Romanian (EN/RO button, per device). Character names and abilities stay as the script gives them, matching the physical tokens; a script JSON can override `name` and `ability` per character.
+Interface is in English and Romanian (EN/RO button, per device). Character names stay in English to match the physical tokens. Abilities for the built-in scripts have an unofficial Romanian fan translation (`ro.js`); other characters fall back to English. A script JSON can override `name` and `ability` per character.
+
+In the lobby, tap characters in the left list to pick who is in town; the spread for the current player count is shown above the list. Deal with nothing picked for a fully random town.
 
 On an iPad, use Share → Add to Home Screen for a full-screen storyteller board.
 

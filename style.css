@@ -34,6 +34,7 @@ details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; 
 summary { cursor: pointer; padding: 4px 0; }
 
 .center { max-width: 380px; margin: 6vh auto; text-align: center; }
+.ccc { width: 150px; max-width: 50%; }
 .center form { display: grid; gap: 10px; margin-top: 28px; padding: 16px; background: var(--panel); border-radius: 12px; }
 .center form input { background: var(--bg); }
 
@@ -47,6 +48,9 @@ main.host { max-width: 1500px; }
 @media (max-width: 560px) { .board { grid-template-columns: 1fr; } }
 .roles { list-style: none; margin: 0; padding: 0; }
 .roles li { display: grid; grid-template-columns: 36px 1fr; column-gap: 8px; padding: 5px 0; opacity: .6; }
+.roles li[data-act] { cursor: pointer; }
+.spread { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0; font-size: .85rem; }
+.spread small { flex-basis: 100%; } .spread span { color: var(--gold); } .spread span.ok { color: #58b368; }
 .roles li.in { opacity: 1; } .roles li.in b { color: var(--gold); }
 .roles .ico { width: 36px; height: 36px; grid-row: span 2; } .roles b, .roles small { grid-column: 2; } .roles small { font-size: .75rem; line-height: 1.25; }
 .circle { container-type: inline-size; position: relative; aspect-ratio: 1; max-height: calc(100dvh - 150px); margin: auto; width: 100%; max-width: calc(100dvh - 150px); border: 1px dashed var(--line); border-radius: 50%; }

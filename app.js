@@ -28,6 +28,8 @@ const evilTeam = r => !!r && (r.team === 'minion' || r.team === 'demon');
 const isEvil = p => p.evil ?? evilTeam(role(p.role));
 // Role icon; evil picks the alignment variant (defaults to the role's own team).
 const icon = (r, evil = evilTeam(r)) => r?.image ? `<img class="ico" src="${esc(r.image[evil ? 1 : 0])}" alt="" loading="lazy" onerror="this.remove()">` : '';
+// Ability text in the device language; falls back to what the script / official data gave.
+const abil = r => (lang === 'ro' && !r.custom && RO_ABILITY[r.id]) || r.ability;
 const tidy = s => String(s || '').replace(/:reminder:/g, '●');
 const seenEvil = p => p.shown ? evilTeam(role(p.shown)) : isEvil(p);
 
@@ -41,7 +43,7 @@ function startHost() {
     c.on('data', m => hostMsg(c, m));
     c.on('close', () => { if (conns.get(c.pid) === c) { conns.delete(c.pid); render(); } });
   });
-  peer.on('disconnected', () => { status = 'reconnecting'; render(); setTimeout(() => peer.destroyed || peer.reconnect(), 2000); });
+  peer.on('disconnected', () => { status = 'reconnecting'; render(); const me = peer; setTimeout(() => { if (!me.destroyed && me.disconnected) me.reconnect(); }, 2000); });
   peer.on('error', e => {
     status = e.type; render();
     // ponytail: retries forever if another room holds this key (1 in 900k); close room and make a new one.
@@ -79,7 +81,7 @@ function hostMsg(c, m) {
 
 const view = p => ({
   t: 'state', key: S.key, scriptName: S.script?.name, phase: S.phase, n: S.n,
-  roles: (S.script?.roles || []).map(({ id, name, team, ability, image }) => ({ id, name, team, ability, image })),
+  roles: (S.script?.roles || []).map(({ id, name, team, ability, image, custom }) => ({ id, name, team, ability, image, custom })),
   town: S.players.map(q => ({ name: q.name, dead: q.dead, voteUsed: q.voteUsed, me: q === p })),
   role: S.sent ? p.shown || p.role : null, evil: S.sent ? seenEvil(p) : null, awake: p.awake, msg: p.msg,
 });
@@ -100,6 +102,7 @@ async function loadScript(src) {
     if (!Array.isArray(json)) throw new Error(t('notArray'));
     S.sheet = sheet;
     S.script = parseScript(json, Object.fromEntries(roles.map(r => [r.id, r])));
+    S.bag = [];
     sync();
   } catch (e) { alert(t('scriptFail', e.message)); }
 }
@@ -182,7 +185,10 @@ const hostActs = {
   deal() {
     if (!S.script) return alert(t('loadFirst'));
     if (S.players.some(p => p.role) && !confirm(t('replaceRoles'))) return;
-    const ids = deal(S.script.roles, S.players.length);
+    // Bag = characters the storyteller picked for this town; empty bag means a fully random deal.
+    const n = S.players.length, bag = (S.bag || []).filter(role);
+    if (bag.length && bag.length !== n && !confirm(t('bagMismatch', bag.length, n))) return;
+    const ids = bag.length ? shuffle(bag).slice(0, n) : deal(S.script.roles, n);
     S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; });
     sync();
   },
@@ -193,6 +199,7 @@ const hostActs = {
     peer.destroy();
     location.reload();
   },
+  bag(d) { const b = S.bag ||= [], i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else b.push(d.id); sync(); },
   p(d) { openDlg(d.id, d.step); },
   tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
   done(d) { S.done[d.id] = !S.done[d.id]; sync(); },
@@ -237,7 +244,13 @@ function renderHost() {
       ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</button>`;
   const night = S.phase === 'night' ? S.n : S.n + 1; // by day, preview the coming night
   const steps = S.script ? nightSteps(S.script.roles, S.sheet || {}, night === 1) : [];
-  const roleRow = r => `<li class="${inPlay(r.id).length ? 'in' : ''}">${icon(r)}<b>${esc(r.name)}</b><small>${esc(r.ability)}</small></li>`;
+  const lobby = S.phase === 'lobby', bag = S.bag || [];
+  // Chosen characters: the bag while setting up, the roles actually in play once the game runs.
+  const chosen = lobby && bag.length ? bag.map(role).filter(Boolean) : S.players.map(p => role(p.role)).filter(Boolean);
+  const need = dist(N);
+  const spread = CORE.map((tm, i) => { const have = chosen.filter(r => r.team === tm).length;
+    return `<span class="${have === need[i] ? 'ok' : ''}">${T_('team_' + tm)} <b>${have}/${need[i]}</b></span>`; }).join('');
+  const roleRow = r => `<li class="${inPlay(r.id).length || (lobby && bag.includes(r.id)) ? 'in' : ''}"${lobby && CORE.includes(r.team) ? ` data-act="bag" data-id="${esc(r.id)}"` : ''}>${icon(r)}<b>${lobby && bag.includes(r.id) ? '✓ ' : ''}${esc(r.name)}</b><small>${esc(abil(r))}</small></li>`;
   const scroll = [...app.querySelectorAll('aside')].map(e => e.scrollTop);
   const step = s => {
     const who = s.id === 'minioninfo' ? S.players.filter(p => role(p.role)?.team === 'minion')
@@ -270,7 +283,7 @@ function renderHost() {
       <p><small>${T_('hint')}</small></p>
     </details>
     <div class="board">
-      <aside><h2>${T_('characters')}</h2>${TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || []; return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="roles">${rs.map(roleRow).join('')}</ul>` : ''; }).join('') || `<p><small>${T_('loadHint')}</small></p>`}</aside>
+      <aside><h2>${T_('characters')}</h2>${S.script ? `<p class="spread"><small>${T_('spread', N)}</small>${spread}</p>${lobby ? `<p><small>${T_('pickHint')}</small></p>` : ''}` : ''}${TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || []; return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="roles">${rs.map(roleRow).join('')}</ul>` : ''; }).join('') || `<p><small>${T_('loadHint')}</small></p>`}</aside>
       <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}</section>
       <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
     </div>`;
@@ -353,7 +366,7 @@ function renderPlayer() {
   }
   const r = id => V.roles.find(x => x.id === id);
   const mine = r(V.role), m = V.msg || {};
-  const roleLine = x => `<li>${icon(x)}<b>${esc(x.name)}</b> <small>${T_('team_' + x.team)}</small><br>${esc(x.ability)}</li>`;
+  const roleLine = x => `<li>${icon(x)}<b>${esc(x.name)}</b> <small>${T_('team_' + x.team)}</small><br>${esc(abil(x))}</li>`;
   let overlay = '';
   if (V.awake) {
     const ask = m.ask, opts = !ask ? [] : ask.kind === 'players' ? V.town.map(q => q.name) : V.roles.map(x => x.name);
@@ -376,7 +389,7 @@ function renderPlayer() {
     <button class="mine${reveal && mine ? (V.evil ? ' evil' : ' good') : ''}" data-act="reveal">${
       !mine ? T_('noRole')
       : !reveal ? T_('tapShow')
-      : `${icon(mine, V.evil)}<b>${esc(mine.name)}</b><small>${T_('team_' + mine.team)} · ${T_('youAre', V.evil)}</small><span>${esc(mine.ability)}</span><small>${T_('tapHide')}</small>`}</button>
+      : `${icon(mine, V.evil)}<b>${esc(mine.name)}</b><small>${T_('team_' + mine.team)} · ${T_('youAre', V.evil)}</small><span>${esc(abil(mine))}</span><small>${T_('tapHide')}</small>`}</button>
     <h2>${T_('town')}</h2>
     <ol class="town">${V.town.map(q => `<li class="${q.dead ? 'dead' : ''}">${esc(q.name)}${q.me ? ' ' + T_('you') : ''}${q.dead ? ' 💀' : ''}${q.voteUsed ? ` <small>${T_('voteUsed')}</small>` : ''}</li>`).join('')}</ol>
     <h2>${esc(V.scriptName || t('script'))}</h2>
@@ -390,6 +403,7 @@ function renderHome() {
     <p>${langBtn()}</p>
     <h1>Clocktower Helper</h1>
     <p>${T_('tagline')}</p>
+    <img class="ccc" src="https://release.botc.app/resources/community/ccc-parchment.png" alt="Community Created Content" onerror="this.remove()">
     ${status ? `<p class="warn">${T_(status)}</p>` : ''}
     <form id="join"><h2>${T_('joinRoom')}</h2>
       <input name="key" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="${T_('roomKey')}" required>
