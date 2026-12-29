@@ -19,6 +19,9 @@ const role = id => S.script?.roles.find(r => r.id === id);
 const player = id => S.players.find(p => p.id === id);
 const evilTeam = r => !!r && (r.team === 'minion' || r.team === 'demon');
 const isEvil = p => p.evil ?? evilTeam(role(p.role));
+// Role icon; evil picks the alignment variant (defaults to the role's own team).
+const icon = (r, evil = evilTeam(r)) => r?.image ? `<img class="ico" src="${esc(r.image[evil ? 1 : 0])}" alt="" loading="lazy" onerror="this.remove()">` : '';
+const tidy = s => String(s || '').replace(/:reminder:/g, '●');
 const seenEvil = p => p.shown ? evilTeam(role(p.shown)) : isEvil(p);
 
 function startHost() {
@@ -68,7 +71,7 @@ function hostMsg(c, m) {
 
 const view = p => ({
   t: 'state', key: S.key, scriptName: S.script?.name, phase: S.phase, n: S.n,
-  roles: (S.script?.roles || []).map(({ id, name, team, ability }) => ({ id, name, team, ability })),
+  roles: (S.script?.roles || []).map(({ id, name, team, ability, image }) => ({ id, name, team, ability, image })),
   town: S.players.map(q => ({ name: q.name, dead: q.dead, voteUsed: q.voteUsed, me: q === p })),
   role: S.sent ? p.shown || p.role : null, evil: S.sent ? seenEvil(p) : null, awake: p.awake, msg: p.msg,
 });
@@ -214,7 +217,7 @@ function renderHost() {
   const inPlay = id => S.players.filter(p => p.role === id || p.shown === id);
   const setup = S.players.map(p => role(p.role)).filter(r => r?.setup).map(r => r.name);
   const card = p => `<button class="card${p.dead ? ' dead' : ''}${p.awake ? ' awake' : ''}${isEvil(p) ? ' evil' : ''}" data-act="p" data-id="${esc(p.id)}">
-      <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i><b>${esc(p.name)}</b>
+      <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>(sees ${esc(role(p.shown)?.name)})</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? 'vote used ' : ''}${esc(p.tags)}</small>
       ${p.reply ? `<em>chose: ${esc(p.reply.join(', '))}</em>` : ''}</button>`;
@@ -223,8 +226,8 @@ function renderHost() {
     const who = s.id === 'minioninfo' ? S.players.filter(p => role(p.role)?.team === 'minion')
       : s.id === 'demoninfo' ? S.players.filter(p => role(p.role)?.team === 'demon') : inPlay(s.id);
     return who.length ? `<li class="${S.done[s.id] ? 'done' : ''}">
-      <label class="chk"><input type="checkbox" data-act="done" data-id="${esc(s.id)}"${S.done[s.id] ? ' checked' : ''}> <b>${esc(s.name)}</b></label>
-      <small>${esc(s.reminder)}</small>
+      <label class="chk"><input type="checkbox" data-act="done" data-id="${esc(s.id)}"${S.done[s.id] ? ' checked' : ''}> ${icon(role(s.id))}<b>${esc(s.name)}</b></label>
+      <small>${esc(tidy(s.reminder))}</small>
       <div class="row">${who.map(p => `<span class="who">
         <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? '💀 ' : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' (thinks)' : ''}</button>
         <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? 'Sleep' : 'Wake'}</button>
@@ -326,7 +329,7 @@ function renderPlayer() {
   }
   const r = id => V.roles.find(x => x.id === id);
   const mine = r(V.role), m = V.msg || {};
-  const roleLine = x => `<li><b>${esc(x.name)}</b> <small>${esc(x.team)}</small><br>${esc(x.ability)}</li>`;
+  const roleLine = x => `<li>${icon(x)}<b>${esc(x.name)}</b> <small>${esc(x.team)}</small><br>${esc(x.ability)}</li>`;
   let overlay = '';
   if (V.awake) {
     const ask = m.ask, opts = !ask ? [] : ask.kind === 'players' ? V.town.map(t => t.name) : V.roles.map(x => x.name);
@@ -349,7 +352,7 @@ function renderPlayer() {
     <button class="mine${reveal && mine ? (V.evil ? ' evil' : ' good') : ''}" data-act="reveal">${
       !mine ? 'No role yet — wait for the storyteller'
       : !reveal ? 'Tap to show your role'
-      : `<b>${esc(mine.name)}</b><small>${esc(mine.team)} · you are ${V.evil ? 'evil' : 'good'}</small><span>${esc(mine.ability)}</span><small>tap to hide</small>`}</button>
+      : `${icon(mine, V.evil)}<b>${esc(mine.name)}</b><small>${esc(mine.team)} · you are ${V.evil ? 'evil' : 'good'}</small><span>${esc(mine.ability)}</span><small>tap to hide</small>`}</button>
     <h2>Town</h2>
     <ol class="town">${V.town.map(t => `<li class="${t.dead ? 'dead' : ''}">${esc(t.name)}${t.me ? ' (you)' : ''}${t.dead ? ' 💀' : ''}${t.voteUsed ? ' <small>vote used</small>' : ''}</li>`).join('')}</ol>
     <h2>${esc(V.scriptName || 'Script')}</h2>

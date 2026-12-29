@@ -5,7 +5,7 @@ const { dist, deal, parseScript, nightSteps } = require('./logic.js');
 for (let n = 5; n <= 15; n++) assert.equal(dist(n).reduce((a, b) => a + b), n, `dist ${n}`);
 
 const official = {
-  imp: { id: 'imp', name: 'Imp', team: 'demon', otherNightReminder: 'kill' },
+  imp: { id: 'imp', name: 'Imp', team: 'demon', edition: 'tb', otherNightReminder: 'kill' },
   monk: { id: 'monk', name: 'Monk', team: 'townsfolk' },
 };
 const script = parseScript([{ id: '_meta', name: 'T' }, 'imp', 'Monk', 'snake_charmer',
@@ -30,4 +30,7 @@ for (let n = 1; n <= 15; n++) {
 const sheet = { firstNight: ['dusk', 'minioninfo', 'demoninfo', 'monk'], otherNight: ['dusk', 'monk', 'imp'] };
 assert.deepEqual(nightSteps(script.roles, sheet, true).map(s => s.id), ['minioninfo', 'demoninfo', 'monk', 'brew']);
 assert.deepEqual(nightSteps(script.roles, sheet, false).map(s => s.id), ['monk', 'imp']);
+assert.deepEqual(script.roles[0].image, ['https://release.botc.app/resources/characters/tb/imp_g.webp', 'https://release.botc.app/resources/characters/tb/imp_e.webp']);
+assert.equal(script.roles[2].image, null);
+assert.deepEqual(parseScript([{ id: 'x', team: 'minion', image: ['https://a/e.png', 'https://a/g.png', 'javascript:1'] }]).roles[0].image, ['https://a/g.png', 'https://a/e.png']);
 console.log('ok');

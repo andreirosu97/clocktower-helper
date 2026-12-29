@@ -24,6 +24,20 @@ function deal(roles, n, rnd = Math.random) {
   return shuffle([...pick('demon', d), ...pick('minion', m), ...pick('townsfolk', t), ...pick('outsider', o)].slice(0, n), rnd);
 }
 
+// Official art is hot-linked from TPI’s toolmaker resources, never copied into this repo.
+const ART = 'https://release.botc.app/resources/characters/';
+// -> [good-alignment url, evil-alignment url] or null. Homebrew: "image" is a url or [default, alternate].
+function images(r, id) {
+  const own = [].concat(r.image || []).filter(u => /^https:\/\//.test(u));
+  if (own.length) {
+    const alt = own[1] || own[0], bad = r.team === 'minion' || r.team === 'demon';
+    return bad ? [alt, own[0]] : [own[0], alt];
+  }
+  if (!r.edition || /[^a-z0-9]/.test(r.edition)) return null;
+  const base = ART + r.edition + '/' + id;
+  return r.team === 'fabled' || r.team === 'loric' ? [base + '.webp', base + '.webp'] : [base + '_g.webp', base + '_e.webp'];
+}
+
 const norm = id => String(id).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Script JSON (array of ids and/or full role objects) -> {name, roles}. official: {id: role}.
@@ -38,7 +52,7 @@ function parseScript(json, official = {}) {
     const r = { ...official[id], ...o };
     roles.push({
       id, name: String(r.name || o.id), team: String(r.team || 'unknown'), ability: String(r.ability || ''),
-      setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
+      image: images(r, id), setup: !!r.setup, firstNight: +r.firstNight || 0, otherNight: +r.otherNight || 0,
       firstNightReminder: String(r.firstNightReminder || ''), otherNightReminder: String(r.otherNightReminder || ''),
     });
   }

@@ -43,6 +43,11 @@ summary { cursor: pointer; text-transform: capitalize; padding: 4px 0; }
 .dot { position: absolute; top: 10px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
 .dot.on { background: #58b368; }
 
+.ico { width: 44px; height: 44px; object-fit: contain; vertical-align: middle; }
+.card { padding-right: 58px; min-height: 76px; align-content: start; }
+.card .ico { position: absolute; right: 8px; bottom: 8px; }
+.sheet li { overflow: hidden; } .sheet .ico { float: left; margin-right: 10px; }
+.mine .ico { width: 140px; height: 140px; margin: auto; }
 .steps { padding-left: 1.4em; }
 .steps li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .steps li.done { opacity: .45; }
