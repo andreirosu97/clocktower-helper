@@ -44,7 +44,9 @@ function hostMsg(c, m) {
   if (m.t === 'join') {
     const name = String(m.name || '').trim().slice(0, 24), pid = String(m.pid || '').slice(0, 40);
     let p = player(pid);
-    const locked = Date.now() < lockedUntil, badPw = m.pw !== S.pw;
+    const badPw = m.pw !== S.pw;
+    // Lock never blocks a known player with the right password, so a guesser cannot kick reconnecting players out.
+    const locked = Date.now() < lockedUntil && !(p && !badPw);
     if (locked || badPw || !name || !pid || S.banned?.includes(pid) || (!p && S.players.length >= 20)) {
       if (!locked && badPw && ++fails >= 10) { fails = 0; lockedUntil = Date.now() + 60000; }
       c.rejected = true;
