@@ -13,6 +13,7 @@ let mode = null, peer = null, status = '';
 /* ───────── Storyteller (host) ───────── */
 let S = null, dlgPid = null, setupOpen = true;
 const conns = new Map(); // player id -> connection
+let fails = 0, lockedUntil = 0; // wrong-password throttle: 10 misses locks joins for a minute
 
 const role = id => S.script?.roles.find(r => r.id === id);
 const player = id => S.players.find(p => p.id === id);
@@ -39,12 +40,15 @@ function startHost() {
 }
 
 function hostMsg(c, m) {
-  if (!m || typeof m !== 'object') return;
+  if (!m || typeof m !== 'object' || c.rejected) return;
   if (m.t === 'join') {
     const name = String(m.name || '').trim().slice(0, 24), pid = String(m.pid || '').slice(0, 40);
     let p = player(pid);
-    if (m.pw !== S.pw || !name || !pid || (!p && S.players.length >= 20)) {
-      c.send({ t: 'no', why: m.pw !== S.pw ? 'Wrong password' : 'Cannot join this room' });
+    const locked = Date.now() < lockedUntil, badPw = m.pw !== S.pw;
+    if (locked || badPw || !name || !pid || S.banned?.includes(pid) || (!p && S.players.length >= 20)) {
+      if (!locked && badPw && ++fails >= 10) { fails = 0; lockedUntil = Date.now() + 60000; }
+      c.rejected = true;
+      c.send({ t: 'no', why: locked ? 'Too many wrong passwords. Try again in a minute.' : badPw ? 'Wrong password' : 'Cannot join this room' });
       setTimeout(() => c.close(), 500);
       return;
     }
@@ -64,7 +68,7 @@ const view = p => ({
   t: 'state', key: S.key, scriptName: S.script?.name, phase: S.phase, n: S.n,
   roles: (S.script?.roles || []).map(({ id, name, team, ability }) => ({ id, name, team, ability })),
   town: S.players.map(q => ({ name: q.name, dead: q.dead, voteUsed: q.voteUsed, me: q === p })),
-  role: S.sent ? p.shown || p.role : null, evil: seenEvil(p), awake: p.awake, msg: p.msg,
+  role: S.sent ? p.shown || p.role : null, evil: S.sent ? seenEvil(p) : null, awake: p.awake, msg: p.msg,
 });
 
 function sync() {
@@ -186,8 +190,9 @@ const hostActs = {
   kick() {
     if (!confirm('Remove this player?')) return;
     const c = conns.get(dlgPid);
-    c?.send({ t: 'no', why: 'Removed by the storyteller' });
-    setTimeout(() => c?.close(), 500);
+    if (c) { c.rejected = true; conns.delete(dlgPid); c.send({ t: 'no', why: 'Removed by the storyteller' }); setTimeout(() => c.close(), 500); }
+    // ponytail: ban is by client-chosen id; a removed player who still knows the password can rejoin as a new, visible player. Close the room and make a new password if that matters.
+    (S.banned ||= []).push(dlgPid);
     S.players = S.players.filter(p => p.id !== dlgPid);
     dlg.close();
     sync();
