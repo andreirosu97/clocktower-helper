@@ -52,6 +52,8 @@ function startHost() {
   sync();
 }
 
+const newPlayer = (id, name) => ({ id, name, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', awake: false, msg: null, reply: null });
+
 function hostMsg(c, m) {
   if (!m || typeof m !== 'object' || c.rejected) return;
   if (m.t === 'join') {
@@ -68,7 +70,7 @@ function hostMsg(c, m) {
       return;
     }
     if (p) p.name = name;
-    else S.players.push({ id: pid, name, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', awake: false, msg: null, reply: null });
+    else S.players.push(newPlayer(pid, name));
     conns.get(pid)?.close();
     c.pid = pid;
     conns.set(pid, c);
@@ -111,6 +113,13 @@ function setAwake(p, msg) {
   p.awake = !!msg;
   p.msg = msg || null;
   p.reply = null;
+  // Test bots answer a "choose" request on their own, at random, so the flow can be tried solo.
+  if (p.bot && msg?.ask) setTimeout(() => {
+    if (p.msg !== msg) return;
+    const opts = msg.ask.kind === 'players' ? S.players.map(q => q.name) : S.script?.roles.map(r => r.name) || [];
+    p.reply = shuffle(opts).slice(0, msg.ask.n);
+    sync();
+  }, 1200);
 }
 
 function roleOptions(sel) {
@@ -202,6 +211,12 @@ const hostActs = {
     peer.destroy();
     location.reload();
   },
+  bot() {
+    if (S.players.length >= 20) return;
+    const n = S.players.filter(p => p.bot).length + 1;
+    S.players.push({ ...newPlayer('bot-' + crypto.randomUUID(), '🤖 Bot ' + n), bot: true });
+    sync();
+  },
   bag(d) { const b = S.bag ||= [], i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else b.push(d.id); sync(); },
   p(d) { openDlg(d.id, d.step); },
   tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
@@ -284,7 +299,8 @@ function renderHost() {
           <p><b>${esc(S.script?.name || t('noScript'))}</b></p></section>
         <section><h2>2. ${T_('s2', N)}</h2>
           <div class="seats">${S.players.map(seat).join('') || `<p><small>${T_('waiting')}</small></p>`}</div>
-          <p><small>${T_('playersHint')}</small></p></section>
+          <p><small>${T_('playersHint')}</small></p>
+          <p><button data-act="bot">+ ${T_('addBot')}</button></p></section>
         <section class="wide"><h2>3. ${T_('s3')}</h2>
           ${S.script ? `${spreadLine}<p><small>${T_('pickHint')}</small></p>${teams('roles pick')}` : `<p><small>${T_('loadHint')}</small></p>`}</section>
         <section class="wide"><h2>4. ${T_('s4')}</h2>
