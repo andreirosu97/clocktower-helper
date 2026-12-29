@@ -8,9 +8,13 @@ Unofficial fan tool. Not affiliated with The Pandemonium Institute. Character te
 
 1. Storyteller opens the page, picks a room password, taps **Create room**. Share the 6-digit key and password.
 2. Players open the same page and join with key, password and name.
-3. Storyteller: load a script JSON (ids and/or full homebrew role objects), deal or assign roles, **Send roles**.
+3. Storyteller: choose a built-in script (Trouble Brewing, Sects & Violets, Bad Moon Rising, The Passage of Time) or load a script JSON (ids and/or full homebrew role objects), deal or assign roles, **Send roles**.
 4. **Start night**: work down the night order. **Wake** buzzes that player's phone; tap their name to send text, characters, players, or ask them to choose.
 5. Tap a player card any time to mark dead, ghost vote, reminders, change role, or set what the player *sees* (Drunk, Lunatic, Marionette).
+
+Interface is in English and Romanian (EN/RO button, per device). Character names and abilities stay as the script gives them, matching the physical tokens; a script JSON can override `name` and `ability` per character.
+
+On an iPad, use Share → Add to Home Screen for a full-screen storyteller board.
 
 ## Limits
 
