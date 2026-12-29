@@ -122,9 +122,12 @@ function setAwake(p, msg) {
   }, 1200);
 }
 
-function roleOptions(sel) {
+// inTown: offer only characters picked for this town (plus Travellers, which are always set by hand,
+// and the player's current role). With no town picked yet, the whole script is offered.
+function roleOptions(sel, inTown) {
+  const bag = S.bag || [], limit = inTown && bag.length;
   return TEAMS.map(tm => {
-    const rs = S.script?.roles.filter(r => r.team === tm) || [];
+    const rs = S.script?.roles.filter(r => r.team === tm && tm !== 'fabled' && tm !== 'loric' && (!limit || bag.includes(r.id) || r.id === sel || tm === 'traveller')) || [];
     return rs.length ? `<optgroup label="${T_('team_' + tm)}">${rs.map(r => `<option value="${esc(r.id)}"${r.id === sel ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</optgroup>` : '';
   }).join('');
 }
@@ -140,7 +143,7 @@ function openDlg(pid, step) {
   dlg.innerHTML = `<form method="dialog">
     <h2>${esc(p.name)}</h2>
     <div class="grid2">
-      <label>${T_('role')} <select name="role"><option value="">${T_('none')}</option>${roleOptions(p.role)}</select></label>
+      <label>${T_('role')} <select name="role"><option value="">${T_('none')}</option>${roleOptions(p.role, true)}</select></label>
       <label>${T_('playerSees')} <select name="shown"><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
       <label>${T_('alignment')} <select name="evil">
         <option value="">${T_('byRole')}</option><option value="0"${p.evil === false ? ' selected' : ''}>${T_('good')}</option><option value="1"${p.evil === true ? ' selected' : ''}>${T_('evil')}</option>
@@ -201,6 +204,7 @@ const hostActs = {
     const n = S.players.length, bag = (S.bag || []).filter(role);
     if (bag.length && bag.length !== n && !confirm(t('bagMismatch', bag.length, n))) return;
     const ids = bag.length ? shuffle(bag).slice(0, n) : deal(S.script.roles, n);
+    if (!bag.length) S.bag = ids.filter(Boolean); // a random deal defines the town
     S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; });
     sync();
   },
