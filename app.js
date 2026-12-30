@@ -100,7 +100,8 @@ function hostMsg(c, m) {
 }
 
 const view = p => ({
-  t: 'state', key: S.key, scriptName: S.script?.name, phase: S.phase, n: S.n,
+  t: 'state', key: S.key, scriptName: S.script?.name, n: S.n,
+  phase: S.phase === "lobby" && S.n ? S.prev || "day" : S.phase, // a mid-game visit to setup is invisible to phones
   roles: (S.script?.roles || []).map(({ id, name, team, ability, image, custom }) => ({ id, name, team, ability, image, custom })),
   town: S.players.map(q => ({ name: q.name, dead: q.dead, voteUsed: q.voteUsed, me: q === p })),
   role: S.sent ? p.shown || p.role : null, evil: S.sent ? seenEvil(p) : null, awake: p.awake, msg: p.msg,
@@ -256,7 +257,8 @@ const hostActs = {
     placing = null;
     sync();
   },
-  toSetup() { S.phase = 'lobby'; S.players.forEach(p => setAwake(p)); sync(); },
+  toGame() { S.phase = S.prev || 'day'; sync(); },
+  toSetup() { S.prev = S.phase; S.phase = 'lobby'; S.players.forEach(p => setAwake(p)); sync(); },
   day() { S.phase = 'day'; S.players.forEach(p => setAwake(p)); sync(); },
   deal() {
     if (!S.script) return alert(t('loadFirst'));
@@ -394,7 +396,7 @@ function renderHost() {
   if (lobby) {
     // ── Setup stage: script, seats, town, deal. No night tools here.
     const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
-    app.innerHTML = `${head(`<b>${T_('setup')}</b><button data-act="reset">${T_('newGame')}</button><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
+    app.innerHTML = `${head(`<b>${T_('setup')}</b>${S.n ? `<button data-act="toGame" class="primary">${T_('backGame')} ▶</button>` : ''}<button data-act="reset">${T_('newGame')}</button><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
       <div class="setup">
         <section><h2>1. ${T_('s1')}</h2>
           <p class="row"><select id="preset"><option value="">${T_('preset')}</option>${Object.entries(PRESETS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></p>
@@ -417,7 +419,7 @@ function renderHost() {
             <button data-act="deal">${T_('deal')}</button>
             <button data-act="sendRoles"${S.sent ? ' disabled' : ''}>${S.sent ? T_('rolesSent') : T_('sendRoles')}</button>
             <span class="grow"></span>
-            <button data-act="night" class="primary big">${S.n ? T_('startNight', S.n + 1) : T_('startGame')} ▶</button>
+            ${S.n ? `<button data-act="toGame" class="primary big">${T_('backGame')} ▶</button>` : `<button data-act="night" class="primary big">${T_('startGame')} ▶</button>`}
           </p><p><small>${T_('hint')}</small></p></section>
       </div>`;
     $('#file').onchange = e => e.target.files[0] && loadScript(e.target.files[0]);
@@ -426,10 +428,10 @@ function renderHost() {
     // ── Game stage: board only.
     app.innerHTML = `${head(`<b>${phaseLabel(S.phase, S.n)}</b>
       ${S.phase === 'night' ? `<button data-act="day" class="primary">${T_('startDay')}</button>` : `<button data-act="night" class="primary">${T_('startNight', S.n + 1)}</button>`}
+      <button data-act="toSetup">◀ ${T_('setup')}</button>
       <button data-act="side" data-s="l" class="sideb${hide.l ? '' : ' on'}" aria-label="${T_('characters')}" aria-pressed="${!hide.l}">◧</button>
       <button data-act="side" data-s="r" class="sideb${hide.r ? '' : ' on'}" aria-label="${T_('nightOrder', night)}" aria-pressed="${!hide.r}">◨</button>
       <details class="menu"><summary aria-label="${T_('menu')}">⚙</summary><div>
-        <button data-act="toSetup">${T_('backSetup')}</button>
         <button data-act="reset">${T_('newGame')}</button>
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
       <div class="board${hide.l ? ' nol' : ''}${hide.r ? ' nor' : ''}">
