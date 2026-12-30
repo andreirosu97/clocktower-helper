@@ -112,6 +112,8 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .steps .ico { width: 32px; height: 32px; }
 .steps button { padding: 6px 10px; min-height: 38px; }
 .who { display: inline-flex; align-items: center; gap: 4px; }
+.who.dead button { border-style: dashed; border-color: var(--evil); color: var(--dim); }
+.who.dead button:first-child { text-decoration: line-through; }
 
 dialog { width: min(640px, 94vw); background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 0; }
 dialog form { padding: 16px; } /* padding on the form, so only the backdrop counts as outside */

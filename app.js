@@ -268,7 +268,10 @@ const hostActs = {
   side(d) { hide[d.s] = !hide[d.s]; localStorage.setItem('botc-hide', JSON.stringify(hide)); render(); },
   place(d) { placing = placing === d.v ? null : d.v; render(); },
   clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid); },
-  tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
+  tog(d) {
+    const p = player(d.id);
+    if (p.dead && !p.awake && !confirm(t('wakeDead', p.name))) return; // some dead characters do act, so ask rather than block
+    setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
   done(d) { S.done[d.id] = !S.done[d.id]; sync(); },
   move(d) {
     const i = S.players.findIndex(p => p.id === dlgPid), j = i + +d.d;
@@ -337,8 +340,8 @@ function renderHost() {
     return `<li class="${who.length ? '' : 'off '}${S.done[s.id] ? 'done' : ''}">
       <label class="chk"><input type="checkbox" data-act="done" data-id="${esc(s.id)}"${S.done[s.id] ? ' checked' : ''}> ${icon(role(s.id))}<b>${esc(role(s.id) ? s.name : t(s.id))}</b></label>
       <small>${esc(role(s.id) ? tidy(s.reminder) : t(s.id + 'R'))}</small>${who.length && role(s.id) ? toks(role(s.id)) : ''}
-      <div class="row">${who.map(p => `<span class="who">
-        <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? '💀 ' : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' ' + T_('thinks') : ''}</button>
+      <div class="row">${who.map(p => `<span class="who${p.dead ? ' dead' : ''}">
+        <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? `💀 ${T_('dead')} · ` : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' ' + T_('thinks') : ''}</button>
         <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
         ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>`;
   };
