@@ -22,7 +22,7 @@ const phaseLabel = (phase, n) => phase === 'lobby' ? T_('lobby') : `${T_(phase)}
 
 /* ───────── Storyteller (host) ───────── */
 const hide = load('botc-hide') || {}; // side panels hidden on this device: {l, r}
-let S = null, dlgPid = null, placing = null; // placing: reminder token waiting for a seat tap
+let S = null, dlgPid = null, dlgStep = null, placing = null; // placing: reminder token waiting for a seat tap
 const conns = new Map(); // player id -> connection
 let fails = 0, lockedUntil = 0; // wrong-password throttle: 10 misses locks joins for a minute
 
@@ -151,23 +151,25 @@ function roleOptions(sel, inTown) {
   }).join('');
 }
 
-function openDlg(pid, step) {
+// Two views of one dialog. 'set' = the player's grimoire entry; 'msg' = what to show them tonight.
+// Seats open 'set'; night-order names open 'msg'. Tabs switch between them.
+function openDlg(pid, step, tab) {
   const p = player(pid);
   if (!p) return;
   dlgPid = pid;
-  const names = f => S.players.filter(f).map(q => q.name).join(', ') || t('nobody');
-  const isTeam = tm => q => role(q.role)?.team === tm;
-  const pre = step === 'minioninfo' ? t('minionPre', names(isTeam('demon')), names(isTeam('minion')))
-    : step === 'demoninfo' ? t('demonPre', names(isTeam('minion'))) : '';
-  // Info steps arrive with the right card and picks already ticked.
-  const preCard = step === 'minioninfo' ? 'thisIsDemon' : step === 'demoninfo' ? 'notInPlay' : '';
-  const preRoles = step === 'demoninfo' ? bluffs() : [];
-  const prePlayers = step === 'minioninfo' ? S.players.filter(isTeam('demon')).map(q => q.name) : [];
-  const town = (S.script?.roles || []).filter(r => (S.bag || []).includes(r.id) || S.players.some(q => q.role === r.id) || r.team === 'fabled');
-  const marks = p.marks || [];
-  dlg.innerHTML = `<form method="dialog">
-    <h2>${esc(p.name)}</h2>
-    <div class="grid2">
+  dlgStep = step || null;
+  const lobby = S.phase === 'lobby';
+  tab = lobby ? 'set' : tab || (step ? 'msg' : 'set');
+  const tabs = lobby ? '' : `<div class="tabs">
+      <button type="button" data-act="tab" data-tab="set" class="${tab === 'set' ? 'primary' : ''}">${T_('tabPlayer')}</button>
+      <button type="button" data-act="tab" data-tab="msg" class="${tab === 'msg' ? 'primary' : ''}">${T_('nightMsg')}</button></div>`;
+  const head = `<h2>${icon(role(p.role), isEvil(p))} ${esc(p.name)} <small>${esc(role(p.role)?.name || '')}${p.dead ? ' 💀' : ''}</small></h2>${tabs}`;
+  const closeBtn = `<button value="ok">${T_('close')}</button>`;
+  let body;
+  if (tab === 'set') {
+    const town = (S.script?.roles || []).filter(r => (S.bag || []).includes(r.id) || S.players.some(q => q.role === r.id) || r.team === 'fabled');
+    const marks = p.marks || [];
+    body = `<div class="grid2">
       <label>${T_('role')} <select name="role"><option value="">${T_('none')}</option>${roleOptions(p.role, true)}</select></label>
       <label>${T_('playerSees')} <select name="shown"><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
       <label>${T_('alignment')} <select name="evil">
@@ -175,40 +177,53 @@ function openDlg(pid, step) {
       </select></label>
       <label>${T_('reminders')} <input name="tags" value="${esc(p.tags)}" placeholder="${T_('tagsPh')}"></label>
     </div>
-    <details${marks.length ? ' open' : ''}><summary>${T_('markers')}</summary><div class="chips">${town.flatMap(r => (r.reminders || []).map(x => {
-      const v = r.id + '|' + x;
-      return `<label><input type="checkbox" name="mk" value="${esc(v)}"${marks.includes(v) ? ' checked' : ''}>${icon(r)}${esc(x)}</label>`;
-    })).join('') || `<small>${T_('noMarkers')}</small>`}</div></details>
-    ${p.log?.length ? `<details><summary>${T_('shownLog')} (${p.log.length})</summary><ul class="log">${p.log.map(e =>
-      `<li>${T_('night')} ${+e.n}: ${[CARDS.includes(e.card) ? t('card_' + e.card) : '', e.text, ...e.roles.map(id => role(id)?.name), ...e.players].filter(Boolean).map(esc).join(' · ')}</li>`).join('')}</ul>
-      <button type="button" data-act="clearLog">${T_('clear')}</button></details>` : ''}
     <p class="row">
       <label class="chk"><input type="checkbox" name="dead"${p.dead ? ' checked' : ''}> ${T_('dead')}</label>
       <label class="chk"><input type="checkbox" name="voteUsed"${p.voteUsed ? ' checked' : ''}> ${T_('ghostVote')}</label>
-      <span class="grow"></span>
+    </p>
+    <h3>${T_('markers')}</h3>
+    <div class="chips">${town.flatMap(r => (r.reminders || []).map(x => {
+      const v = r.id + '|' + x;
+      return `<label><input type="checkbox" name="mk" value="${esc(v)}"${marks.includes(v) ? ' checked' : ''}>${icon(r)}${esc(x)}</label>`;
+    })).join('') || `<small>${T_('noMarkers')}</small>`}</div>
+    <p class="row">
       <button type="button" data-act="move" data-d="-1">${T_('seatL')}</button>
       <button type="button" data-act="move" data-d="1">${T_('seatR')}</button>
       <button type="button" data-act="kick" class="danger">${T_('remove')}</button>
-    </p>
-    <h3>${T_('nightMsg')}</h3>
-    <p class="row"><label>${T_('card')} <select name="card"><option value="">—</option>${CARDS.map(k => `<option value="${k}"${k === preCard ? ' selected' : ''}>${T_('card_' + k)}</option>`).join('')}</select></label></p>
+      <span class="grow"></span>${closeBtn}
+    </p>`;
+  } else {
+    const names = f => S.players.filter(f).map(q => q.name).join(', ') || t('nobody');
+    const isTeam = tm => q => role(q.role)?.team === tm;
+    const pre = step === 'minioninfo' ? t('minionPre', names(isTeam('demon')), names(isTeam('minion')))
+      : step === 'demoninfo' ? t('demonPre', names(isTeam('minion'))) : '';
+    // Info steps arrive with the right card and picks already ticked.
+    const preCard = step === 'minioninfo' ? 'thisIsDemon' : step === 'demoninfo' ? 'notInPlay' : '';
+    const preRoles = step === 'demoninfo' ? bluffs() : [];
+    const prePlayers = step === 'minioninfo' ? S.players.filter(isTeam('demon')).map(q => q.name) : [];
+    body = `<p class="row"><label>${T_('card')} <select name="card"><option value="">—</option>${CARDS.map(k => `<option value="${k}"${k === preCard ? ' selected' : ''}>${T_('card_' + k)}</option>`).join('')}</select></label></p>
     <textarea name="text" rows="2" placeholder="${T_('textPh')}">${esc(pre)}</textarea>
-    <details${preRoles.length ? ' open' : ''}><summary>${T_('showChars')}</summary><div class="chips">${(S.script?.roles || []).map(r =>
-      `<label><input type="checkbox" name="mr" value="${esc(r.id)}"${preRoles.includes(r.id) ? ' checked' : ''}>${esc(r.name)}</label>`).join('')}</div></details>
-    <details${prePlayers.length ? ' open' : ''}><summary>${T_('showPlayers')}</summary><div class="chips">${S.players.map(q =>
-      `<label><input type="checkbox" name="mp" value="${esc(q.name)}"${prePlayers.includes(q.name) ? ' checked' : ''}>${esc(q.name)}</label>`).join('')}</div></details>
+    <h3>${T_('showPlayers')}</h3>
+    <div class="chips">${S.players.map(q =>
+      `<label><input type="checkbox" name="mp" value="${esc(q.name)}"${prePlayers.includes(q.name) ? ' checked' : ''}>${esc(q.name)}</label>`).join('')}</div>
+    <h3>${T_('showChars')}</h3>
+    <div class="chips">${(S.script?.roles || []).map(r =>
+      `<label><input type="checkbox" name="mr" value="${esc(r.id)}"${preRoles.includes(r.id) ? ' checked' : ''}>${icon(r)}${esc(r.name)}</label>`).join('')}</div>
     <p class="row">${T_('askChoose')}
       <input type="number" name="askN" value="1" min="1" max="5">
       <select name="askKind"><option value="">${T_('nothing')}</option><option value="players">${T_('askPlayers')}</option><option value="roles">${T_('askRoles')}</option></select>
     </p>
-    <p class="row">
+    ${p.log?.length ? `<details><summary>${T_('shownLog')} (${p.log.length})</summary><ul class="log">${p.log.map(e =>
+      `<li>${T_('night')} ${+e.n}: ${[CARDS.includes(e.card) ? t('card_' + e.card) : '', e.text, ...e.roles.map(id => role(id)?.name), ...e.players].filter(Boolean).map(esc).join(' · ')}</li>`).join('')}</ul>
+      <button type="button" data-act="clearLog">${T_('clear')}</button></details>` : ''}
+    <p class="row sticky">
       <button type="button" data-act="send" class="primary">${T_('wakeSend')}</button>
       <button type="button" data-act="sleep">${T_('putSleep')}</button>
-      <b id="reply"></b><span class="grow"></span>
-      <button value="ok">${T_('close')}</button>
-    </p>
-  </form>`;
-  dlg.showModal();
+      <b id="reply"></b><span class="grow"></span>${closeBtn}
+    </p>`;
+  }
+  dlg.innerHTML = `<form method="dialog">${head}${body}</form>`;
+  if (!dlg.open) dlg.showModal();
   render();
 }
 
@@ -279,7 +294,8 @@ const hostActs = {
   side(d) { hide[d.s] = !hide[d.s]; localStorage.setItem('botc-hide', JSON.stringify(hide)); render(); },
   unmark(d) { const p = player(d.id); p.marks = (p.marks || []).filter(v => v !== d.v); sync(); },
   place(d) { placing = placing === d.v ? null : d.v; render(); },
-  clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid); },
+  clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid, dlgStep, 'msg'); },
+  tab(d) { openDlg(dlgPid, dlgStep, d.tab); },
   tog(d) {
     const p = player(d.id);
     if (p.dead && !p.awake && !confirm(t('wakeDead', p.name))) return; // some dead characters do act, so ask rather than block
@@ -415,7 +431,8 @@ function renderHost() {
   }
   if (dlg.open) {
     const p = player(dlgPid);
-    $('#reply').textContent = !p ? '' : p.reply ? t('chose', p.reply.join(', ')) : p.awake ? t('awake') : t('asleep');
+    const out = $('#reply');
+    if (out) out.textContent = !p ? '' : p.reply ? t('chose', p.reply.join(', ')) : p.awake ? t('awake') : t('asleep');
   }
 }
 
