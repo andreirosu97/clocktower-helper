@@ -627,6 +627,14 @@ function renderPlayer() {
 }
 
 /* ───────── Home + wiring ───────── */
+// Creating a room needs the storyteller password. Only its salted SHA-256 is stored here.
+// ponytail: a deterrent, not security. This is a static page: the check runs in the browser and can be
+// skipped by anyone who edits the code. Real protection needs a server.
+const HOST_HASH = '24513e3b2562292d4515aceeeebe0902c85c95f3546389db9f83966cd5847201';
+async function isHostPw(pw) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('botc-helper:' + pw));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') === HOST_HASH;
+}
 function renderHome() {
   app.innerHTML = `<div class="center">
     <p>${langBtn()}</p>
@@ -640,6 +648,7 @@ function renderHome() {
       <input name="name" placeholder="${T_('namePh')}" maxlength="24" required>
       <button class="primary">${T_('join')}</button></form>
     <form id="host"><h2>${T_('storyteller')}</h2>
+      <input name="hostpw" type="password" placeholder="${T_('hostPw')}" autocomplete="off" required>
       <input name="pw" placeholder="${T_('choosePw')}" autocomplete="off" required>
       <button>${T_('createRoom')}</button></form>
   </div>`;
@@ -650,9 +659,12 @@ function renderHome() {
     wakeLock();
     join();
   };
-  $('#host').onsubmit = e => {
+  $('#host').onsubmit = async e => {
     e.preventDefault();
-    S = { key: String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), pw: e.target.pw.value,
+    const roomPw = e.target.pw.value;
+    if (!await isHostPw(e.target.hostpw.value)) { status = 'badHostPw'; return render(); }
+    status = '';
+    S = { key: String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), pw: roomPw,
       script: null, sheet: null, players: [], phase: 'lobby', n: 0, sent: false, done: {} };
     startHost();
   };
