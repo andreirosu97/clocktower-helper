@@ -18,6 +18,7 @@ const langBtn = () => `<button data-act="lang" class="lang" aria-label="Language
 const phaseLabel = (phase, n) => phase === 'lobby' ? T_('lobby') : `${T_(phase)} ${+n}`;
 
 /* ───────── Storyteller (host) ───────── */
+const hide = load('botc-hide') || {}; // side panels hidden on this device: {l, r}
 let S = null, dlgPid = null, placing = null; // placing: reminder token waiting for a seat tap
 const conns = new Map(); // player id -> connection
 let fails = 0, lockedUntil = 0; // wrong-password throttle: 10 misses locks joins for a minute
@@ -264,6 +265,7 @@ const hostActs = {
     }
     openDlg(d.id, d.step);
   },
+  side(d) { hide[d.s] = !hide[d.s]; localStorage.setItem('botc-hide', JSON.stringify(hide)); render(); },
   place(d) { placing = placing === d.v ? null : d.v; render(); },
   clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid); },
   tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
@@ -327,7 +329,8 @@ function renderHost() {
     return `<button data-act="place" data-v="${esc(v)}" class="${placing === v ? 'primary' : ''}">${esc(x)}${on.length ? ' → ' + esc(on.join(', ')) : ''}</button>`;
   }).join('')}</div>` : '';
   const roleRow = r => `<li class="${inPlay(r.id).length || (lobby && bag.includes(r.id)) ? 'in' : ''}"${lobby && CORE.includes(r.team) ? ` data-act="bag" data-id="${esc(r.id)}"` : ''}>${icon(r)}<b>${lobby && bag.includes(r.id) ? '✓ ' : ''}${esc(r.name)}</b><small>${esc(abil(r))}</small>${!lobby && inPlay(r.id).length ? toks(r) : ''}</li>`;
-  const scroll = [...app.querySelectorAll('aside')].map(e => e.scrollTop);
+  const scroll = {};
+  app.querySelectorAll('aside').forEach(e => { scroll[e.className] = e.scrollTop; });
   const step = s => {
     const who = s.id === 'minioninfo' ? S.players.filter(p => role(p.role)?.team === 'minion')
       : s.id === 'demoninfo' ? S.players.filter(p => role(p.role)?.team === 'demon') : inPlay(s.id);
@@ -382,15 +385,17 @@ function renderHost() {
     // ── Game stage: board only.
     app.innerHTML = `${head(`<b>${phaseLabel(S.phase, S.n)}</b>
       ${S.phase === 'night' ? `<button data-act="day" class="primary">${T_('startDay')}</button>` : `<button data-act="night" class="primary">${T_('startNight', S.n + 1)}</button>`}
+      <button data-act="side" data-s="l" class="sideb${hide.l ? '' : ' on'}" aria-label="${T_('characters')}" aria-pressed="${!hide.l}">◧</button>
+      <button data-act="side" data-s="r" class="sideb${hide.r ? '' : ' on'}" aria-label="${T_('nightOrder', night)}" aria-pressed="${!hide.r}">◨</button>
       <details class="menu"><summary aria-label="${T_('menu')}">⚙</summary><div>
         <button data-act="toSetup">${T_('backSetup')}</button>
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
-      <div class="board">
-        <aside><h2>${T_('characters')}</h2>${spreadLine}${bluffLine}${teams('roles')}</aside>
+      <div class="board${hide.l ? ' nol' : ''}${hide.r ? ' nor' : ''}">
+        ${hide.l ? '' : `<aside class="al"><h2>${T_('characters')}</h2>${spreadLine}${bluffLine}${teams('roles')}</aside>`}
         <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}${placing ? `<p class="empty hint">${T_('placeHint', placing.slice(placing.indexOf('|') + 1))}</p>` : ''}</section>
-        <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
+        ${hide.r ? '' : `<aside class="ar"><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>`}
       </div>`;
-    app.querySelectorAll('aside').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
+    app.querySelectorAll('aside').forEach(e => { e.scrollTop = scroll[e.className] || 0; });
   }
   if (dlg.open) {
     const p = player(dlgPid);

@@ -59,8 +59,16 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .board aside { max-height: calc(100dvh - 150px); overflow-y: auto; padding-right: 6px; }
 .board aside h2 { margin-top: 0; position: sticky; top: 0; background: var(--bg); padding: 4px 0; z-index: 1; }
 .board h3 { text-transform: capitalize; color: var(--dim); margin: .8em 0 .2em; }
+/* Side panels can be hidden per device; the seat circle then takes the room. */
+.board.nol { grid-template-columns: minmax(360px, 2.2fr) minmax(240px, 1.3fr); }
+.board.nor { grid-template-columns: minmax(200px, 1fr) minmax(360px, 2.2fr); }
+.board.nol.nor { grid-template-columns: 1fr; }
+.board.nol.nor .circle { max-width: calc(100dvh - 95px); max-height: calc(100dvh - 95px); }
+.sideb { min-width: 44px; padding: 6px; font-size: 1.2rem; color: var(--dim); }
+.sideb.on { color: var(--gold); border-color: var(--gold); }
 /* Tablet portrait: seat circle on top, both lists side by side under it. Phone: one column. */
 @media (max-width: 950px) { .board { grid-template-columns: 1fr 1.2fr; } .board aside { max-height: none; } .board .circle { order: -1; grid-column: 1 / -1; max-width: min(100%, 58dvh); max-height: none; } }
+@media (max-width: 950px) { .board.nol, .board.nor { grid-template-columns: 1fr; } .board.nol.nor .circle { max-width: min(100%, calc(100dvh - 95px)); } }
 @media (max-width: 560px) { .board { grid-template-columns: 1fr; } }
 .roles { list-style: none; margin: 0; padding: 0; }
 .roles li { display: grid; grid-template-columns: 36px 1fr; column-gap: 8px; padding: 5px 0; opacity: .6; }
@@ -71,7 +79,7 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .roles .ico { width: 36px; height: 36px; grid-row: span 2; } .roles b, .roles small { grid-column: 2; } .roles small { font-size: .75rem; line-height: 1.25; }
 .circle { container-type: inline-size; position: relative; aspect-ratio: 1; max-height: calc(100dvh - 150px); margin: auto; width: 100%; max-width: calc(100dvh - 150px); border: 1px dashed var(--line); border-radius: 50%; }
 .circle .empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--dim); }
-.card { position: absolute; transform: translate(-50%, -50%); width: calc(var(--w) * 1cqw); height: calc(var(--w) * 1cqw); min-height: 0; padding: 3px; display: grid; gap: 0; justify-items: center; align-content: center; text-align: center; font-size: clamp(9px, calc(var(--w) * .135cqw), 15px); line-height: 1.2; overflow: hidden; border-top: 4px solid var(--good); }
+.card { position: absolute; transform: translate(-50%, -50%); width: calc(var(--w) * 1cqw); height: calc(var(--w) * 1cqw); min-height: 0; padding: 3px; display: grid; gap: 0; justify-items: center; align-content: center; text-align: center; font-size: clamp(9px, calc(var(--w) * .135cqw), 24px); line-height: 1.2; overflow: hidden; border-top: 4px solid var(--good); }
 .card.evil { border-top-color: var(--evil); }
 .card.dead { opacity: .55; }
 .card.awake { box-shadow: 0 0 0 2px var(--gold); }
