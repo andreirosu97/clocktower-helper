@@ -504,7 +504,9 @@ function renderHost() {
 }
 
 /* ───────── Player ───────── */
-let P = null, V = null, conn = null, retryT = 0, ackMid = null, sawSent = null;
+let P = null, V = null, conn = null, retryT = 0, ackMid = null, sawSent = null, wasStale = false, lastPhase = null;
+// The role (or alignment) on this phone differs from the one this player last opened.
+const roleStale = () => !!V?.role && !!P?.sig && P.sig !== V.role + '|' + V.evil;
 let picks = [], sentMid = null, reveal = false, wasAwake = false, lastMid = null, flash = false;
 
 function wakeLock() { navigator.wakeLock?.request('screen').catch(() => {}); }
@@ -550,6 +552,12 @@ function playerMsg(m) {
   V = m;
   V.n = +V.n || 0;
   if (V.msg?.ask) V.msg.ask.n = +V.msg.ask.n || 1;
+  // Changed role: close the card so they must open it again, and nudge them once it is day
+  // (never at night: eyes are closed, and a buzz would give them away).
+  const stale = roleStale();
+  if (stale && !wasStale) reveal = false;
+  if (stale && V.phase === 'day' && !V.awake && (!wasStale || lastPhase === 'night')) navigator.vibrate?.([200, 100, 200]);
+  wasStale = stale; lastPhase = V.phase;
   status = '';
   const mid = V.msg?.mid ?? null;
   if (V.awake && (!wasAwake || mid !== lastMid)) {
@@ -563,7 +571,11 @@ function playerMsg(m) {
 }
 
 const playerActs = {
-  reveal() { reveal = !reveal; render(); saw(); },
+  reveal() {
+    reveal = !reveal;
+    if (reveal && V.role) { P.sig = V.role + '|' + V.evil; localStorage.setItem('botc-player', JSON.stringify(P)); wasStale = false; }
+    render(); saw();
+  },
   leave() { if (confirm(t('confirmLeave'))) leave(); },
   pick(d) {
     const i = picks.indexOf(d.v);
@@ -603,9 +615,9 @@ function renderPlayer() {
   app.innerHTML = `
     <header><h1>${T_('room')} <b>${esc(V.key)}</b></h1><span class="grow"></span>
       <b>${phaseLabel(V.phase === 'night' || V.phase === 'day' ? V.phase : 'lobby', V.n)}</b>${langBtn()}</header>
-    <button class="mine${reveal && mine ? (V.evil ? ' evil' : ' good') : ''}" data-act="reveal">${
+    <button class="mine${reveal && mine ? (V.evil ? ' evil' : ' good') : ''}${roleStale() ? ' changed' : ''}" data-act="reveal">${
       !mine ? T_('noRole')
-      : !reveal ? T_('tapShow')
+      : !reveal ? T_(roleStale() ? 'tapNewRole' : 'tapShow')
       : `${icon(mine, V.evil)}<b>${esc(mine.name)}</b><small>${T_('team_' + mine.team)} · ${T_('youAre', V.evil)}</small><span>${esc(abil(mine))}</span><small>${T_('tapHide')}</small>`}</button>
     <h2>${T_('town')}</h2>
     <ol class="town">${V.town.map(q => `<li class="${q.dead ? 'dead' : ''}">${esc(q.name)}${q.me ? ' ' + T_('you') : ''}${q.dead ? ' 💀' : ''}${q.voteUsed ? ` <small>${T_('voteUsed')}</small>` : ''}</li>`).join('')}</ol>

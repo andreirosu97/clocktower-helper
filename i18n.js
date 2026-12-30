@@ -71,7 +71,7 @@ const T = {
     choose: (n, players) => `Choose ${n} ${players ? 'player' : 'character'}${n > 1 ? 's' : ''}`,
     sent: 'Sent ✓', confirm: 'Confirm', closeEyes: 'Close your eyes.',
     keepOn: 'Keep this screen on. Your phone buzzes when you are woken.',
-    noRole: 'No role yet — wait for the storyteller', tapShow: 'Tap to show your role', tapHide: 'tap to hide',
+    noRole: 'No role yet — wait for the storyteller', tapShow: 'Tap to show your role', tapNewRole: '⚠ Your role has changed — tap to see it', tapHide: 'tap to hide',
     youAre: evil => `you are ${evil ? 'evil' : 'good'}`, town: 'Town', you: '(you)', script: 'Script',
     leaveRoom: 'Leave room', confirmLeave: 'Leave this room?',
     // home
@@ -143,7 +143,7 @@ const T = {
     choose: (n, players) => `Alege ${n} ${players ? (n > 1 ? 'jucători' : 'jucător') : (n > 1 ? 'personaje' : 'personaj')}`,
     sent: 'Trimis ✓', confirm: 'Confirmă', closeEyes: 'Închide ochii.',
     keepOn: 'Ține ecranul pornit. Telefonul vibrează când ești trezit.',
-    noRole: 'Încă nu ai rol — așteaptă povestitorul', tapShow: 'Atinge pentru a-ți vedea rolul', tapHide: 'atinge pentru a ascunde',
+    noRole: 'Încă nu ai rol — așteaptă povestitorul', tapShow: 'Atinge pentru a-ți vedea rolul', tapNewRole: '⚠ Rolul tău s-a schimbat — atinge ca să-l vezi', tapHide: 'atinge pentru a ascunde',
     youAre: evil => `ești ${evil ? 'rău' : 'bun'}`, town: 'Orașul', you: '(tu)', script: 'Script',
     leaveRoom: 'Părăsește camera', confirmLeave: 'Părăsești camera?',
     tagline: 'Ajutor pentru jocul fizic. Fără legătură cu The Pandemonium Institute.',

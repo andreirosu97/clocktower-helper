@@ -136,6 +136,9 @@ dialog::backdrop { background: #000a; }
 
 .mine { display: grid; gap: 6px; width: 100%; padding: 22px; font-size: 1.05rem; text-align: center; }
 .mine b { font: 600 1.6rem Georgia, serif; }
+.mine.changed { border-color: var(--gold); color: var(--gold); font-weight: 600; animation: nudge 1s ease-in-out infinite alternate; }
+@keyframes nudge { from { box-shadow: 0 0 0 0 var(--gold); } to { box-shadow: 0 0 0 5px var(--gold); } }
+@media (prefers-reduced-motion: reduce) { .mine.changed { animation: none; box-shadow: 0 0 0 3px var(--gold); } }
 .mine.good { border-color: var(--good); } .mine.evil { border-color: var(--evil); }
 .town { padding-left: 1.6em; } .town .dead { color: var(--dim); text-decoration: line-through; }
 .sheet { list-style: none; padding: 0; margin: 0; text-align: left; } .sheet li { padding: 8px 0; border-bottom: 1px solid var(--line); }
