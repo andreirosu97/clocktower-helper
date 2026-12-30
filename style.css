@@ -98,6 +98,7 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .mks { position: absolute; top: calc(100% - 5px); left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; width: 150%; pointer-events: none; }
 .toks { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .toks button { min-height: 32px; padding: 2px 9px; font-size: .75rem; border-radius: 14px; border-color: var(--gold); }
+.mk.tap { pointer-events: auto; cursor: pointer; padding: 2px 7px; }
 .mk.seen { border-color: var(--good); }
 .circle .empty.hint { pointer-events: none; padding: 0 28%; text-align: center; color: var(--gold); }
 .log { padding-left: 1.2em; font-size: .85rem; }

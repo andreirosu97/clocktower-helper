@@ -59,8 +59,8 @@ const CARDS = ['thisIsDemon', 'theseAreMinions', 'notInPlay', 'youAre', 'thisPla
 // Demon bluffs: up to 3 good characters that are not in town.
 const bluffPool = () => (S.script?.roles || []).filter(r => (r.team === 'townsfolk' || r.team === 'outsider') && !(S.bag || []).includes(r.id) && !S.players.some(p => p.role === r.id));
 const bluffs = () => (S.bluffs || []).filter(id => bluffPool().some(r => r.id === id));
-// Reminder token "roleId|text" -> chip
-const markChip = v => { const i = v.indexOf('|'); return `<span class="mk">${icon(role(v.slice(0, i)))}${esc(v.slice(i + 1))}</span>`; };
+// Reminder token "roleId|text" on player pid -> chip; tapping the chip takes the token off.
+const markChip = (v, pid) => { const i = v.indexOf('|'); return `<span class="mk tap" data-act="unmark" data-id="${esc(pid)}" data-v="${esc(v)}">${icon(role(v.slice(0, i)))}${esc(v.slice(i + 1))}</span>`; };
 
 // What the storyteller last showed this player (characters / players), as a board chip.
 const seen = p => {
@@ -274,6 +274,7 @@ const hostActs = {
     openDlg(d.id, d.step);
   },
   side(d) { hide[d.s] = !hide[d.s]; localStorage.setItem('botc-hide', JSON.stringify(hide)); render(); },
+  unmark(d) { const p = player(d.id); p.marks = (p.marks || []).filter(v => v !== d.v); sync(); },
   place(d) { placing = placing === d.v ? null : d.v; render(); },
   clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid); },
   tog(d) {
@@ -324,7 +325,7 @@ function renderHost() {
       <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>${T_('sees', role(p.shown)?.name)}</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? T_('voteUsed') + ' ' : ''}${esc(p.tags)}</small>
-      ${p.marks?.length || seen(p) ? `<span class="mks">${(p.marks || []).map(markChip).join('')}${seen(p)}</span>` : ''}
+      ${p.marks?.length || seen(p) ? `<span class="mks">${(p.marks || []).map(v => markChip(v, p.id)).join('')}${seen(p)}</span>` : ''}
       ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</button>`;
   const night = S.phase === 'night' ? S.n : S.n + 1; // by day, preview the coming night
   const steps = S.script ? nightSteps(S.script.roles, S.sheet || {}, night === 1) : [];
