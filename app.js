@@ -226,6 +226,14 @@ const hostActs = {
   night() {
     if (S.phase === 'lobby' && (!S.sent || S.players.some(p => !p.role)) && !confirm(t('startAnyway'))) return;
     S.phase = 'night'; S.n++; S.done = {}; S.players.forEach(p => setAwake(p)); sync(); },
+  // New game in the same room: players, seats, script, key and password stay; everything about the old game goes.
+  reset() {
+    if (!confirm(t('confirmReset'))) return;
+    S.players = S.players.map(p => ({ ...newPlayer(p.id, p.name), ...(p.bot ? { bot: true } : {}) }));
+    Object.assign(S, { phase: 'lobby', n: 0, sent: false, done: {}, bag: [], bluffs: [] });
+    placing = null;
+    sync();
+  },
   toSetup() { S.phase = 'lobby'; S.players.forEach(p => setAwake(p)); sync(); },
   day() { S.phase = 'day'; S.players.forEach(p => setAwake(p)); sync(); },
   deal() {
@@ -357,7 +365,7 @@ function renderHost() {
   if (lobby) {
     // ── Setup stage: script, seats, town, deal. No night tools here.
     const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
-    app.innerHTML = `${head(`<b>${T_('setup')}</b><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
+    app.innerHTML = `${head(`<b>${T_('setup')}</b><button data-act="reset">${T_('newGame')}</button><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
       <div class="setup">
         <section><h2>1. ${T_('s1')}</h2>
           <p class="row"><select id="preset"><option value="">${T_('preset')}</option>${Object.entries(PRESETS).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></p>
@@ -392,6 +400,7 @@ function renderHost() {
       <button data-act="side" data-s="r" class="sideb${hide.r ? '' : ' on'}" aria-label="${T_('nightOrder', night)}" aria-pressed="${!hide.r}">◨</button>
       <details class="menu"><summary aria-label="${T_('menu')}">⚙</summary><div>
         <button data-act="toSetup">${T_('backSetup')}</button>
+        <button data-act="reset">${T_('newGame')}</button>
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
       <div class="board${hide.l ? ' nol' : ''}${hide.r ? ' nor' : ''}">
         ${hide.l ? '' : `<aside class="al"><h2>${T_('characters')}</h2>${spreadLine}${bluffLine}${teams('roles')}</aside>`}
