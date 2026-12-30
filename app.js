@@ -17,6 +17,13 @@ const app = $('#app'), dlg = $('#dlg');
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 
 let mode = null, peer = null, status = '';
+// Opened from a storyteller's join link (#j=KEY.PASSWORD)? Read it, then take it out of the address bar.
+const invite = (() => {
+  const m = location.hash.match(/^#j=(.+)$/);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname);
+  try { const s = decodeURIComponent(m[1]), i = s.indexOf('.'); return i > 0 ? { key: s.slice(0, i), pw: s.slice(i + 1) } : null; } catch { return null; }
+})();
 const T_ = (k, ...a) => esc(t(k, ...a)); // translated + escaped, for HTML
 const langBtn = () => `<button data-act="lang" class="lang" aria-label="Language">${lang === 'en' ? 'RO' : 'EN'}</button>`;
 const phaseLabel = (phase, n) => phase === 'lobby' ? T_('lobby') : `${T_(phase)} ${+n}`;
@@ -322,6 +329,13 @@ const hostActs = {
   },
   sendRoles() { S.sent = true; logEv(null, 'sent'); botsOpenRoles(); sync(); },
   log() { openLog(); },
+  async share() {
+    const url = location.origin + location.pathname + '#j=' + encodeURIComponent(S.key + '.' + S.pw);
+    try {
+      if (navigator.share) await navigator.share({ title: 'Clocktower Helper', url });
+      else { await navigator.clipboard.writeText(url); status = 'linkCopied'; render(); setTimeout(() => { if (status === 'linkCopied') { status = 'online'; render(); } }, 2500); }
+    } catch (e) { if (e.name !== 'AbortError') prompt(t('shareLink'), url); } // no share sheet / clipboard: show it to copy by hand
+  },
   close() {
     if (!confirm(t('confirmClose'))) return;
     localStorage.removeItem('botc-host');
@@ -460,7 +474,7 @@ function renderHost() {
         <section><h2>2. ${T_('s2', N)}</h2>
           <div class="seats">${S.players.map(seat).join('') || `<p><small>${T_('waiting')}</small></p>`}</div>
           <p><small>${T_('playersHint')}</small></p>
-          <p><button data-act="bot">+ ${T_('addBot')}</button></p></section>
+          <p class="row"><button data-act="share" class="primary">🔗 ${T_('shareLink')}</button><button data-act="bot">+ ${T_('addBot')}</button></p></section>
         <section class="wide"><h2>3. ${T_('s3')}</h2>
           ${S.script ? `${spreadLine}<p><small>${T_('pickHint')}</small></p>${teams('roles pick')}` : `<p><small>${T_('loadHint')}</small></p>`}</section>
         <section class="wide"><h2>4. ${T_('bluffsT')} <small>${bl.length}/3</small></h2>
@@ -487,6 +501,7 @@ function renderHost() {
       <button data-act="side" data-s="l" class="sideb${hide.l ? '' : ' on'}" aria-label="${T_('characters')}" aria-pressed="${!hide.l}">◧</button>
       <button data-act="side" data-s="r" class="sideb${hide.r ? '' : ' on'}" aria-label="${T_('nightOrder', night)}" aria-pressed="${!hide.r}">◨</button>
       <details class="menu"><summary aria-label="${T_('menu')}">⚙</summary><div>
+        <button data-act="share">🔗 ${T_('shareLink')}</button>
         <button data-act="reset">${T_('newGame')}</button>
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
       <div class="board${hide.l ? ' nol' : ''}${hide.r ? ' nor' : ''}">
@@ -627,13 +642,15 @@ function renderPlayer() {
 }
 
 /* ───────── Home + wiring ───────── */
-// Creating a room needs the storyteller password. Only its salted SHA-256 is stored here.
+// Creating a room needs the storyteller password. Only a slow, salted PBKDF2 verifier is stored here.
 // ponytail: a deterrent, not security. This is a static page: the check runs in the browser and can be
-// skipped by anyone who edits the code. Real protection needs a server.
-const HOST_HASH = '24513e3b2562292d4515aceeeebe0902c85c95f3546389db9f83966cd5847201';
+// skipped by anyone who edits the code, and the verifier is public. Real protection needs a server.
+const HOST_SALT = '43e4350ea18c94054480029bd2cda0b4', HOST_HASH = 'e1d92a6932a9e418c572cb938a2d7b1056dc9c70e84a5713b41eccbde7d4e2c4';
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 async function isHostPw(pw) {
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('botc-helper:' + pw));
-  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') === HOST_HASH;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const salt = Uint8Array.from(HOST_SALT.match(/../g), h => parseInt(h, 16));
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, key, 256)) === HOST_HASH;
 }
 function renderHome() {
   app.innerHTML = `<div class="center">
@@ -643,15 +660,17 @@ function renderHome() {
     <img class="ccc" src="https://release.botc.app/resources/community/ccc-parchment.png" alt="Community Created Content" onerror="this.remove()">
     ${status ? `<p class="warn">${T_(status)}</p>` : ''}
     <form id="join"><h2>${T_('joinRoom')}</h2>
-      <input name="key" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="${T_('roomKey')}" required>
-      <input name="pw" placeholder="${T_('pwPh')}" autocomplete="off" required>
+      ${invite ? `<p>${T_('invited', invite.key)}</p><input type="hidden" name="key" value="${esc(invite.key)}"><input type="hidden" name="pw" value="${esc(invite.pw)}">`
+        : `<input name="key" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="${T_('roomKey')}" required>
+      <input name="pw" placeholder="${T_('pwPh')}" autocomplete="off" required>`}
       <input name="name" placeholder="${T_('namePh')}" maxlength="24" required>
       <button class="primary">${T_('join')}</button></form>
-    <form id="host"><h2>${T_('storyteller')}</h2>
+    <form id="host"${invite ? ' hidden' : ''}><h2>${T_('storyteller')}</h2>
       <input name="hostpw" type="password" placeholder="${T_('hostPw')}" autocomplete="off" required>
       <input name="pw" placeholder="${T_('choosePw')}" autocomplete="off" required>
       <button>${T_('createRoom')}</button></form>
   </div>`;
+  if (invite) $('#join [name=name]').focus();
   $('#join').onsubmit = e => {
     e.preventDefault();
     const f = e.target;
@@ -681,8 +700,8 @@ document.addEventListener('click', e => {
 
 if (typeof Peer === 'undefined') app.textContent = t('libFail');
 else if ((S = load('botc-host'))) startHost();
-else if ((P = load('botc-player'))) join();
-else render();
+else if ((P = load('botc-player')) && (!invite || P.key === invite.key)) join(); // a link to another room wins over an old session
+else { P = null; render(); }
 
 // Tap outside the dialog box (on the backdrop) closes it, same as the Close button.
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });

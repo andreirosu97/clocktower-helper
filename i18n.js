@@ -78,6 +78,7 @@ const T = {
     tagline: 'Companion for the physical game. Not affiliated with The Pandemonium Institute.',
     joinRoom: 'Join a room', roomKey: 'Room key', pwPh: 'Password', namePh: 'Your name', join: 'Join',
     hostPw: 'Storyteller password', badHostPw: 'Wrong storyteller password',
+    shareLink: 'Share join link', linkCopied: 'link copied', invited: x => `You are invited to room ${x}. Enter your name to join.`,
     storyteller: 'Storyteller', choosePw: 'Choose a room password', createRoom: 'Create room',
   },
   ro: {
@@ -150,6 +151,7 @@ const T = {
     tagline: 'Ajutor pentru jocul fizic. Fără legătură cu The Pandemonium Institute.',
     joinRoom: 'Intră într-o cameră', roomKey: 'Codul camerei', pwPh: 'Parola', namePh: 'Numele tău', join: 'Intră',
     hostPw: 'Parola povestitorului', badHostPw: 'Parolă de povestitor greșită',
+    shareLink: 'Trimite link de intrare', linkCopied: 'link copiat', invited: x => `Ești invitat în camera ${x}. Scrie-ți numele ca să intri.`,
     storyteller: 'Povestitor', choosePw: 'Alege o parolă pentru cameră', createRoom: 'Creează camera',
   },
 };
