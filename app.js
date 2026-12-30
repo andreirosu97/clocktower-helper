@@ -57,7 +57,7 @@ function startHost() {
   sync();
 }
 
-const newPlayer = (id, name) => ({ id, name, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', marks: [], awake: false, msg: null, reply: null });
+const newPlayer = (id, name) => ({ id, name, sawRole: null, role: null, shown: null, evil: null, dead: false, voteUsed: false, tags: '', marks: [], awake: false, msg: null, reply: null });
 // Info cards the storyteller can show; each phone renders the card in its own language.
 const CARDS = ['thisIsDemon', 'theseAreMinions', 'notInPlay', 'youAre', 'thisPlayerIs', 'selectedYou', 'useAbility', 'makeChoice', 'nominatedToday', 'votedToday', 'yes', 'no'];
 // Demon bluffs: up to 3 good characters that are not in town.
@@ -70,8 +70,27 @@ const markChip = (v, pid) => { const i = v.indexOf('|'); return `<span class="mk
 const seen = p => {
   const e = p.log?.at(-1);
   const names = e ? [...e.roles.map(id => role(id)?.name).filter(Boolean), ...e.players] : [];
-  return names.length ? `<span class="mk seen">👁 ${esc(names.join(', '))}</span>` : '';
+  return names.length ? `<span class="mk seen">👁 ${esc(names.join(', '))}${e.seen ? ' ✓' : ' …'}</span>` : '';
 };
+
+// Game log: every storyteller action and every player response. k = kind, x = detail.
+function logEv(p, k, x) {
+  (S.log ||= []).push({ t: Date.now(), pid: p?.id || null, name: p?.name || null, k, x: x ?? null });
+  if (S.log.length > 600) S.log.splice(0, 100);
+}
+const tokName = v => v.slice(v.indexOf('|') + 1);
+const msgText = x => [CARDS.includes(x.card) ? t('card_' + x.card) : '', x.text, ...x.roles, ...x.players, x.ask ? t('choose', x.ask.n, x.ask.kind === 'players') : ''].filter(Boolean).join(' · ');
+const logLine = (e, withName) => `<li><small>${new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small> ${withName && e.name ? `<b>${esc(e.name)}</b>: ` : ''}${esc(e.k === 'msg' ? t('lg_msg', msgText(e.x)) : t('lg_' + e.k, e.x))}</li>`;
+// What the phone shows as "your role", and whether the player has opened it.
+const phoneRole = p => p.shown || p.role;
+const known = p => !!S.sent && !!p.sawRole && p.sawRole === phoneRole(p);
+// The phone put the night message on screen.
+function ackMsg(p) {
+  p.msg.seen = true;
+  const e = p.log?.at(-1);
+  if (e && e.mid === p.msg.mid) e.seen = true;
+  logEv(p, 'seenMsg');
+}
 
 function hostMsg(c, m) {
   if (!m || typeof m !== 'object' || c.rejected) return;
@@ -89,14 +108,20 @@ function hostMsg(c, m) {
       return;
     }
     if (p) p.name = name;
-    else S.players.push(newPlayer(pid, name));
+    else { S.players.push(newPlayer(pid, name)); logEv(player(pid), 'joined'); }
     conns.get(pid)?.close();
     c.pid = pid;
     conns.set(pid, c);
     sync();
   } else if (m.t === 'pick' && c.pid) {
     const p = player(c.pid);
-    if (p?.awake && Array.isArray(m.picks)) { p.reply = m.picks.slice(0, 10).map(x => String(x).slice(0, 40)); sync(); }
+    if (p?.awake && Array.isArray(m.picks)) { p.reply = m.picks.slice(0, 10).map(x => String(x).slice(0, 40)); logEv(p, 'reply', p.reply.join(', ')); sync(); }
+  } else if (m.t === 'saw' && c.pid) { // the player opened their role card
+    const p = player(c.pid);
+    if (p && S.sent && phoneRole(p) && p.sawRole !== phoneRole(p)) { p.sawRole = phoneRole(p); logEv(p, 'sawRole', role(p.sawRole)?.name); sync(); }
+  } else if (m.t === 'ack' && c.pid) { // the phone displayed the night message
+    const p = player(c.pid);
+    if (p?.msg && p.msg.mid === m.mid && !p.msg.seen) { ackMsg(p); sync(); }
   }
 }
 
@@ -134,11 +159,13 @@ function setAwake(p, msg) {
   p.awake = !!msg;
   p.msg = msg || null;
   p.reply = null;
+  if (p.bot && msg) setTimeout(() => { if (p.msg === msg && !msg.seen) { ackMsg(p); sync(); } }, 400);
   // Test bots answer a "choose" request on their own, at random, so the flow can be tried solo.
   if (p.bot && msg?.ask) setTimeout(() => {
     if (p.msg !== msg) return;
     const opts = msg.ask.kind === 'players' ? S.players.map(q => q.name) : S.script?.roles.map(r => r.name) || [];
     p.reply = shuffle(opts).slice(0, msg.ask.n);
+    logEv(p, 'reply', p.reply.join(', '));
     sync();
   }, 1200);
 }
@@ -153,29 +180,31 @@ function roleOptions(sel, inTown) {
   }).join('');
 }
 
-// Two views of one dialog. 'set' = the player's grimoire entry; 'msg' = what to show them tonight.
-// Seats open 'set'; night-order names open 'msg'. Tabs switch between them.
+// One dialog, three views: 'set' = the player's grimoire entry; 'msg' = what to show them tonight
+// (only while they are awake at night); 'log' = everything that happened with this player.
 function openDlg(pid, step, tab) {
   const p = player(pid);
   if (!p) return;
   dlgPid = pid;
   dlgStep = step || null;
-  // A night message only makes sense for a player who is awake, at night.
   const canMsg = S.phase === 'night' && p.awake;
-  tab = canMsg ? tab || (step ? 'msg' : 'set') : 'set';
-  const tabs = !canMsg ? '' : `<div class="tabs">
-      <button type="button" data-act="tab" data-tab="set" class="${tab === 'set' ? 'primary' : ''}">${T_('tabPlayer')}</button>
-      <button type="button" data-act="tab" data-tab="msg" class="${tab === 'msg' ? 'primary' : ''}">${T_('nightMsg')}</button></div>`;
-  const head = `<h2>${icon(role(p.role), isEvil(p))} ${esc(p.name)} <small>${esc(role(p.role)?.name || '')}${p.dead ? ' 💀' : ''}</small></h2>${tabs}`;
+  tab = tab === 'log' ? 'log' : canMsg ? tab || (step ? 'msg' : 'set') : 'set';
+  const tabBtn = (k, label) => `<button type="button" data-act="tab" data-tab="${k}" class="${tab === k ? 'primary' : ''}">${label}</button>`;
+  const head = `<h2>${icon(role(p.role), isEvil(p))} ${esc(p.name)} <small>${esc(role(p.role)?.name || '')}${p.dead ? ' 💀' : ''}</small></h2>
+    <div class="tabs">${tabBtn('set', T_('tabPlayer'))}${canMsg ? tabBtn('msg', T_('nightMsg')) : ''}${tabBtn('log', T_('logT'))}</div>`;
   const closeBtn = `<button value="ok">${T_('close')}</button>`;
   let body;
-  if (tab === 'set') {
+  if (tab === 'log') {
+    const mine = (S.log || []).filter(e => e.pid === p.id).reverse();
+    body = `<ul class="log">${mine.map(e => logLine(e)).join('') || `<li><small>${T_('logEmpty')}</small></li>`}</ul><p class="row"><span class="grow"></span>${closeBtn}</p>`;
+  } else if (tab === 'set') {
     const town = (S.script?.roles || []).filter(r => (S.bag || []).includes(r.id) || S.players.some(q => q.role === r.id) || r.team === 'fabled');
     const marks = p.marks || [];
-    const lock = S.phase === 'lobby' ? '' : ' disabled';
-    body = `${lock ? `<p><small>${T_('roleLocked')}</small></p>` : ''}<div class="grid2">
-      <label>${T_('role')} <select name="role"${lock}><option value="">${T_('none')}</option>${roleOptions(p.role, true)}</select></label>
-      <label>${T_('playerSees')} <select name="shown"${lock}><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
+    const onPhone = role(phoneRole(p));
+    body = `<p class="phone"><small>${T_('phoneRole')}:</small> ${onPhone && S.sent ? `${icon(onPhone, seenEvil(p))}<b>${esc(onPhone.name)}</b> · ` : ''}<span class="${known(p) ? 'ok' : 'warn'}">${!S.sent || !onPhone ? T_('rsNotSent') : known(p) ? T_('rsSeen') : T_('rsSent')}</span></p>
+    <div class="grid2">
+      <label>${T_('role')} <select name="role"><option value="">${T_('none')}</option>${roleOptions(p.role, S.phase === 'lobby')}</select></label>
+      <label>${T_('playerSees')} <select name="shown"><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
       <label>${T_('alignment')} <select name="evil">
         <option value="">${T_('byRole')}</option><option value="0"${p.evil === false ? ' selected' : ''}>${T_('good')}</option><option value="1"${p.evil === true ? ' selected' : ''}>${T_('evil')}</option>
       </select></label>
@@ -217,9 +246,6 @@ function openDlg(pid, step, tab) {
       <input type="number" name="askN" value="1" min="1" max="5">
       <select name="askKind"><option value="">${T_('nothing')}</option><option value="players">${T_('askPlayers')}</option><option value="roles">${T_('askRoles')}</option></select>
     </p>
-    ${p.log?.length ? `<details><summary>${T_('shownLog')} (${p.log.length})</summary><ul class="log">${p.log.map(e =>
-      `<li>${T_('night')} ${+e.n}: ${[CARDS.includes(e.card) ? t('card_' + e.card) : '', e.text, ...e.roles.map(id => role(id)?.name), ...e.players].filter(Boolean).map(esc).join(' · ')}</li>`).join('')}</ul>
-      <button type="button" data-act="clearLog">${T_('clear')}</button></details>` : ''}
     <p class="row sticky">
       <button type="button" data-act="send" class="primary">${T_('send')}</button>
       <button type="button" data-act="sleep">${T_('putSleep')}</button>
@@ -231,36 +257,55 @@ function openDlg(pid, step, tab) {
   render();
 }
 
+// Whole-game log, newest first.
+function openLog() {
+  dlgPid = null;
+  dlg.innerHTML = `<form method="dialog"><h2>${T_('logT')}</h2>
+    <ul class="log">${(S.log || []).slice().reverse().map(e => logLine(e, true)).join('') || `<li><small>${T_('logEmpty')}</small></li>`}</ul>
+    <p class="row"><span class="grow"></span><button value="ok">${T_('close')}</button></p></form>`;
+  if (!dlg.open) dlg.showModal();
+}
+
 dlg.addEventListener('change', e => {
   const p = player(dlgPid), f = dlg.querySelector('form');
   if (!p || !['role', 'shown', 'evil', 'dead', 'voteUsed', 'tags', 'mk'].includes(e.target.name)) return;
-  if (S.phase === 'lobby') { // roles change only in setup
-    p.role = f.role.value || null;
-    p.shown = f.shown.value || null;
-  }
-  p.evil = f.evil.value === '' ? null : f.evil.value === '1';
-  p.dead = f.dead.checked;
-  p.voteUsed = f.voteUsed.checked;
+  const nm = id => role(id)?.name || t('none');
+  const set = (k, v, kind, x) => { if (p[k] !== v) { p[k] = v; logEv(p, kind, x); } };
+  set('role', f.role.value || null, 'role', nm(f.role.value));
+  set('shown', f.shown.value || null, 'sees', f.shown.value ? nm(f.shown.value) : t('sameAsRole'));
+  const ev = f.evil.value === '' ? null : f.evil.value === '1';
+  set('evil', ev, 'align', ev === null ? t('byRole') : t(ev ? 'evil' : 'good'));
+  set('dead', f.dead.checked, f.dead.checked ? 'dead' : 'alive');
+  set('voteUsed', f.voteUsed.checked, f.voteUsed.checked ? 'voteUsed' : 'voteBack');
   p.tags = f.tags.value.slice(0, 80);
-  p.marks = [...f.querySelectorAll('[name=mk]:checked')].map(i => i.value);
+  const marks = [...f.querySelectorAll('[name=mk]:checked')].map(i => i.value), old = p.marks || [];
+  marks.filter(v => !old.includes(v)).forEach(v => logEv(p, 'tokAdd', tokName(v)));
+  old.filter(v => !marks.includes(v)).forEach(v => logEv(p, 'tokDel', tokName(v)));
+  p.marks = marks;
   sync();
 });
+
+// Bots have no phone: count their role as opened once roles are out.
+function botsOpenRoles() {
+  if (S.sent) S.players.forEach(p => { if (p.bot && phoneRole(p) && !known(p)) { p.sawRole = phoneRole(p); logEv(p, 'sawRole', role(p.sawRole)?.name); } });
+}
 
 const hostActs = {
   night() {
     if (S.phase === 'lobby' && (!S.sent || S.players.some(p => !p.role)) && !confirm(t('startAnyway'))) return;
-    S.phase = 'night'; S.n++; S.done = {}; S.players.forEach(p => setAwake(p)); sync(); },
+    S.phase = 'night'; S.n++; S.done = {}; S.players.forEach(p => setAwake(p)); logEv(null, 'night', S.n); sync(); },
   // New game in the same room: players, seats, script, key and password stay; everything about the old game goes.
   reset() {
     if (!confirm(t('confirmReset'))) return;
     S.players = S.players.map(p => ({ ...newPlayer(p.id, p.name), ...(p.bot ? { bot: true } : {}) }));
-    Object.assign(S, { phase: 'lobby', n: 0, sent: false, done: {}, bag: [], bluffs: [] });
+    Object.assign(S, { phase: 'lobby', n: 0, sent: false, done: {}, bag: [], bluffs: [], log: [] });
+    logEv(null, 'reset');
     placing = null;
     sync();
   },
   toGame() { S.phase = S.prev || 'day'; sync(); },
   toSetup() { S.prev = S.phase; S.phase = 'lobby'; S.players.forEach(p => setAwake(p)); sync(); },
-  day() { S.phase = 'day'; S.players.forEach(p => setAwake(p)); sync(); },
+  day() { S.phase = 'day'; S.players.forEach(p => setAwake(p)); logEv(null, 'day'); sync(); },
   deal() {
     if (!S.script) return alert(t('loadFirst'));
     if (S.players.some(p => p.role) && !confirm(t('replaceRoles'))) return;
@@ -269,11 +314,14 @@ const hostActs = {
     if (bag.length && bag.length !== n && !confirm(t('bagMismatch', bag.length, n))) return;
     const ids = bag.length ? shuffle(bag).slice(0, n) : deal(S.script.roles, n);
     if (!bag.length) S.bag = ids.filter(Boolean); // a random deal defines the town
-    S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; p.marks = []; p.log = []; });
+    logEv(null, 'deal');
+    S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; p.marks = []; p.log = []; p.sawRole = null; if (p.role) logEv(p, 'role', role(p.role).name); });
+    botsOpenRoles();
     if (bluffs().length < 3) S.bluffs = shuffle(bluffPool()).slice(0, 3).map(r => r.id);
     sync();
   },
-  sendRoles() { S.sent = true; sync(); },
+  sendRoles() { S.sent = true; logEv(null, 'sent'); botsOpenRoles(); sync(); },
+  log() { openLog(); },
   close() {
     if (!confirm(t('confirmClose'))) return;
     localStorage.removeItem('botc-host');
@@ -291,22 +339,23 @@ const hostActs = {
   bag(d) { const b = S.bag ||= [], i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else b.push(d.id); sync(); },
   p(d) {
     if (placing) { // a token is in hand: this tap places or removes it
-      const m = player(d.id).marks ||= [], i = m.indexOf(placing);
+      const q = player(d.id), m = q.marks ||= [], i = m.indexOf(placing);
       if (i >= 0) m.splice(i, 1); else m.push(placing);
+      logEv(q, i >= 0 ? 'tokDel' : 'tokAdd', tokName(placing));
       placing = null;
       return sync();
     }
     openDlg(d.id, d.step);
   },
   side(d) { hide[d.s] = !hide[d.s]; localStorage.setItem('botc-hide', JSON.stringify(hide)); render(); },
-  unmark(d) { const p = player(d.id); p.marks = (p.marks || []).filter(v => v !== d.v); sync(); },
+  unmark(d) { const p = player(d.id); p.marks = (p.marks || []).filter(v => v !== d.v); logEv(p, 'tokDel', tokName(d.v)); sync(); },
   place(d) { placing = placing === d.v ? null : d.v; render(); },
-  clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid, dlgStep, 'msg'); },
   tab(d) { openDlg(dlgPid, dlgStep, d.tab); },
   tog(d) {
     const p = player(d.id);
     if (p.dead && !p.awake && !confirm(t('wakeDead', p.name))) return; // some dead characters do act, so ask rather than block
     setAwake(p, p.awake ? null : { mid: Date.now(), text: '' });
+    logEv(p, p.awake ? 'wake' : 'sleep');
     sync();
     if (p.awake && S.phase === 'night') openDlg(p.id, d.step, 'msg'); // woken: go straight to what to show them
   },
@@ -337,11 +386,15 @@ const hostActs = {
     setAwake(p, msg);
     // Remember what was shown, so the board can remind the storyteller later (Pixie, Washerwoman, ...).
     if (msg.card || msg.text || msg.roles.length || msg.players.length)
-      p.log = [...(p.log || []), { n: S.n, card: msg.card, text: msg.text, roles: msg.roles, players: msg.players }].slice(-10);
+      p.log = [...(p.log || []), { mid: msg.mid, n: S.n, card: msg.card, text: msg.text, roles: msg.roles, players: msg.players }].slice(-10);
+    logEv(p, 'msg', { card: msg.card, text: msg.text, roles: msg.roles.map(id => role(id)?.name).filter(Boolean), players: msg.players, ask: msg.ask });
     sync();
   },
-  sleep() { setAwake(player(dlgPid)); dlg.close(); sync(); },
+  sleep() { const p = player(dlgPid); setAwake(p); logEv(p, 'sleep'); dlg.close(); sync(); },
 };
+
+// Has this player opened the role that is on their phone? Shown once roles are sent.
+const knowBadge = p => S.sent && phoneRole(p) ? `<i class="know${known(p) ? ' ok' : ''}">${known(p) ? '✓' : '?'}</i>` : '';
 
 function renderHost() {
   const inPlay = id => S.players.filter(p => p.role === id || p.shown === id);
@@ -351,7 +404,7 @@ function renderHost() {
   const R = 49 - side(49 - side(40) / 2) / 2, w = side(R);
   const card = (p, i) => `<button class="card${p.dead ? ' dead' : ''}${p.awake ? ' awake' : ''}${isEvil(p) ? ' evil' : ''}" data-act="p" data-id="${esc(p.id)}"
       style="left:${(50 + R * Math.sin(2 * Math.PI * i / N)).toFixed(2)}%;top:${(50 - R * Math.cos(2 * Math.PI * i / N)).toFixed(2)}%">
-      <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
+      <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${knowBadge(p)}${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>${T_('sees', role(p.shown)?.name)}</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? T_('voteUsed') + ' ' : ''}${esc(p.tags)}</small>
       ${p.marks?.length || seen(p) ? `<span class="mks">${(p.marks || []).map(v => markChip(v, p.id)).join('')}${seen(p)}</span>` : ''}
@@ -381,11 +434,12 @@ function renderHost() {
       <div class="row">${who.map(p => `<span class="who${p.dead ? ' dead' : ''}">
         <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? `💀 ${T_('dead')} · ` : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' ' + T_('thinks') : ''}</button>
         <button data-act="tog" data-id="${esc(p.id)}" data-step="${esc(s.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
+        ${p.awake ? `<small class="${p.msg?.seen ? 'ok' : 'warn'}">${p.msg?.seen ? T_('msgSeen') : T_('msgWait')}</small>` : ''}
         ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>`;
   };
   const head = right => `<header>
       <h1>${T_('room')} <b>${esc(S.key)}</b></h1><span>${T_('password')} <b>${esc(S.pw)}</b></span><span class="st">${T_(status)}</span>
-      <span class="grow"></span>${right}${langBtn()}
+      <span class="grow"></span>${right}<button data-act="log" aria-label="${T_('logT')}">📜</button>${langBtn()}
     </header>`;
   const teams = cls => TEAMS.map(tm => { const rs = S.script?.roles.filter(r => r.team === tm) || [];
     return rs.length ? `<h3>${T_('team_' + tm)}</h3><ul class="${cls}">${rs.map(roleRow).join('')}</ul>` : ''; }).join('');
@@ -396,7 +450,7 @@ function renderHost() {
   const blind = S.players.filter(p => ['drunk', 'lunatic', 'marionette'].includes(p.role) && !p.shown);
   if (lobby) {
     // ── Setup stage: script, seats, town, deal. No night tools here.
-    const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
+    const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${knowBadge(p)}${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
     app.innerHTML = `${head(`<b>${T_('setup')}</b>${S.n ? `<button data-act="toGame" class="primary">${T_('backGame')} ▶</button>` : ''}<button data-act="reset">${T_('newGame')}</button><button data-act="close" class="danger">${T_('closeRoom')}</button>`)}
       <div class="setup">
         <section><h2>1. ${T_('s1')}</h2>
@@ -445,16 +499,24 @@ function renderHost() {
   if (dlg.open) {
     const p = player(dlgPid);
     const out = $('#reply');
-    if (out) out.textContent = !p ? '' : p.reply ? t('chose', p.reply.join(', ')) : p.awake ? t('awake') : t('asleep');
+    if (out) out.textContent = !p ? '' : p.reply ? t('chose', p.reply.join(', ')) : p.awake ? t(p.msg?.seen ? 'msgSeen' : 'msgWait') : t('asleep');
   }
 }
 
 /* ───────── Player ───────── */
-let P = null, V = null, conn = null, retryT = 0;
+let P = null, V = null, conn = null, retryT = 0, ackMid = null, sawSent = null;
 let picks = [], sentMid = null, reveal = false, wasAwake = false, lastMid = null, flash = false;
 
 function wakeLock() { navigator.wakeLock?.request('screen').catch(() => {}); }
-document.addEventListener('visibilitychange', () => { if (mode && !document.hidden) wakeLock(); });
+document.addEventListener('visibilitychange', () => { if (mode && !document.hidden) { wakeLock(); ack(); saw(); } });
+// Tell the storyteller the role card is open on this phone (also when the role changes while it is open).
+function saw() {
+  if (mode === 'player' && reveal && V?.role && sawSent !== V.role && !document.hidden && conn?.open) { sawSent = V.role; conn.send({ t: 'saw' }); }
+}
+// Tell the storyteller the night message is actually on screen (not just delivered).
+function ack() {
+  if (mode === 'player' && V?.awake && V.msg && !document.hidden && ackMid !== V.msg.mid && conn?.open) { ackMid = V.msg.mid; conn.send({ t: 'ack', mid: ackMid }); }
+}
 
 function join() {
   mode = 'player';
@@ -496,10 +558,12 @@ function playerMsg(m) {
   }
   wasAwake = V.awake; lastMid = mid;
   render();
+  ack();
+  saw();
 }
 
 const playerActs = {
-  reveal() { reveal = !reveal; render(); },
+  reveal() { reveal = !reveal; render(); saw(); },
   leave() { if (confirm(t('confirmLeave'))) leave(); },
   pick(d) {
     const i = picks.indexOf(d.v);

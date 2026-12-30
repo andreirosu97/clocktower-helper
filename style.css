@@ -101,7 +101,12 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 .mk.tap { pointer-events: auto; cursor: pointer; padding: 2px 7px; }
 .mk.seen { border-color: var(--good); }
 .circle .empty.hint { pointer-events: none; padding: 0 28%; text-align: center; color: var(--gold); }
-.log { padding-left: 1.2em; font-size: .85rem; }
+.log { list-style: none; padding: 0; margin: 0; font-size: .9rem; }
+.log li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.ok { color: #58b368; }
+.know { position: absolute; top: 3px; left: 5px; font-style: normal; font-weight: 700; font-size: .85em; color: var(--gold); }
+.phone { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.phone .ico { width: 28px; height: 28px; }
 .bluffs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
 .chips button { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 20px; }
 .cardt { font-size: 1.8rem; margin: .2em 0 .5em; }
@@ -118,7 +123,7 @@ button.big { font-size: 1.1rem; padding: 12px 22px; }
 
 dialog { width: min(640px, 94vw); background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 0; }
 dialog form { padding: 16px; } /* padding on the form, so only the backdrop counts as outside */
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; margin: 8px 0 12px; }
 dialog h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; }
 dialog h2 .ico { width: 40px; height: 40px; }
 dialog form { max-height: 90dvh; overflow-y: auto; }
