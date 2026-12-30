@@ -8,15 +8,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14110f">
 <title>Clocktower Helper</title>
-<link rel="stylesheet" href="style.css">
+<!-- Own files are loaded with a fresh query string each time, so an update is never hidden by the browser cache.
+     ponytail: gives up caching of ~60 KB per load; switch to a version number if that ever matters. -->
+<script>document.write('<link rel="stylesheet" href="style.css?v=' + Date.now() + '">');</script>
 </head>
 <body>
 <main id="app"></main>
 <dialog id="dlg"></dialog>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
-<script src="i18n.js"></script>
-<script src="ro.js"></script>
-<script src="logic.js"></script>
-<script src="app.js"></script>
+<script>for (const f of ['i18n.js', 'ro.js', 'logic.js', 'app.js']) document.write('<script src="' + f + '?v=' + Date.now() + '"><\/script>');</script>
 </body>
 </html>
