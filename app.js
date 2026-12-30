@@ -158,9 +158,10 @@ function openDlg(pid, step, tab) {
   if (!p) return;
   dlgPid = pid;
   dlgStep = step || null;
-  const lobby = S.phase === 'lobby';
-  tab = lobby ? 'set' : tab || (step ? 'msg' : 'set');
-  const tabs = lobby ? '' : `<div class="tabs">
+  // A night message only makes sense for a player who is awake, at night.
+  const canMsg = S.phase === 'night' && p.awake;
+  tab = canMsg ? tab || (step ? 'msg' : 'set') : 'set';
+  const tabs = !canMsg ? '' : `<div class="tabs">
       <button type="button" data-act="tab" data-tab="set" class="${tab === 'set' ? 'primary' : ''}">${T_('tabPlayer')}</button>
       <button type="button" data-act="tab" data-tab="msg" class="${tab === 'msg' ? 'primary' : ''}">${T_('nightMsg')}</button></div>`;
   const head = `<h2>${icon(role(p.role), isEvil(p))} ${esc(p.name)} <small>${esc(role(p.role)?.name || '')}${p.dead ? ' 💀' : ''}</small></h2>${tabs}`;
@@ -217,7 +218,7 @@ function openDlg(pid, step, tab) {
       `<li>${T_('night')} ${+e.n}: ${[CARDS.includes(e.card) ? t('card_' + e.card) : '', e.text, ...e.roles.map(id => role(id)?.name), ...e.players].filter(Boolean).map(esc).join(' · ')}</li>`).join('')}</ul>
       <button type="button" data-act="clearLog">${T_('clear')}</button></details>` : ''}
     <p class="row sticky">
-      <button type="button" data-act="send" class="primary">${T_('wakeSend')}</button>
+      <button type="button" data-act="send" class="primary">${T_('send')}</button>
       <button type="button" data-act="sleep">${T_('putSleep')}</button>
       <b id="reply"></b><span class="grow"></span>${closeBtn}
     </p>`;
@@ -299,7 +300,10 @@ const hostActs = {
   tog(d) {
     const p = player(d.id);
     if (p.dead && !p.awake && !confirm(t('wakeDead', p.name))) return; // some dead characters do act, so ask rather than block
-    setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
+    setAwake(p, p.awake ? null : { mid: Date.now(), text: '' });
+    sync();
+    if (p.awake && S.phase === 'night') openDlg(p.id, d.step, 'msg'); // woken: go straight to what to show them
+  },
   done(d) { S.done[d.id] = !S.done[d.id]; sync(); },
   move(d) {
     const i = S.players.findIndex(p => p.id === dlgPid), j = i + +d.d;
@@ -330,7 +334,7 @@ const hostActs = {
       p.log = [...(p.log || []), { n: S.n, card: msg.card, text: msg.text, roles: msg.roles, players: msg.players }].slice(-10);
     sync();
   },
-  sleep() { setAwake(player(dlgPid)); sync(); },
+  sleep() { setAwake(player(dlgPid)); dlg.close(); sync(); },
 };
 
 function renderHost() {
@@ -370,7 +374,7 @@ function renderHost() {
       <small>${esc(role(s.id) ? tidy(s.reminder) : t(s.id + 'R'))}</small>${who.length && role(s.id) ? toks(role(s.id)) : ''}
       <div class="row">${who.map(p => `<span class="who${p.dead ? ' dead' : ''}">
         <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? `💀 ${T_('dead')} · ` : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' ' + T_('thinks') : ''}</button>
-        <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
+        <button data-act="tog" data-id="${esc(p.id)}" data-step="${esc(s.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
         ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</span>`).join('')}</div></li>`;
   };
   const head = right => `<header>
