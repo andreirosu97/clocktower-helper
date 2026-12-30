@@ -515,3 +515,6 @@ if (typeof Peer === 'undefined') app.textContent = t('libFail');
 else if ((S = load('botc-host'))) startHost();
 else if ((P = load('botc-player'))) join();
 else render();
+
+// Tap outside the dialog box (on the backdrop) closes it, same as the Close button.
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
