@@ -170,9 +170,10 @@ function openDlg(pid, step, tab) {
   if (tab === 'set') {
     const town = (S.script?.roles || []).filter(r => (S.bag || []).includes(r.id) || S.players.some(q => q.role === r.id) || r.team === 'fabled');
     const marks = p.marks || [];
-    body = `<div class="grid2">
-      <label>${T_('role')} <select name="role"><option value="">${T_('none')}</option>${roleOptions(p.role, true)}</select></label>
-      <label>${T_('playerSees')} <select name="shown"><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
+    const lock = S.phase === 'lobby' ? '' : ' disabled';
+    body = `${lock ? `<p><small>${T_('roleLocked')}</small></p>` : ''}<div class="grid2">
+      <label>${T_('role')} <select name="role"${lock}><option value="">${T_('none')}</option>${roleOptions(p.role, true)}</select></label>
+      <label>${T_('playerSees')} <select name="shown"${lock}><option value="">${T_('sameAsRole')}</option>${roleOptions(p.shown)}</select></label>
       <label>${T_('alignment')} <select name="evil">
         <option value="">${T_('byRole')}</option><option value="0"${p.evil === false ? ' selected' : ''}>${T_('good')}</option><option value="1"${p.evil === true ? ' selected' : ''}>${T_('evil')}</option>
       </select></label>
@@ -231,8 +232,10 @@ function openDlg(pid, step, tab) {
 dlg.addEventListener('change', e => {
   const p = player(dlgPid), f = dlg.querySelector('form');
   if (!p || !['role', 'shown', 'evil', 'dead', 'voteUsed', 'tags', 'mk'].includes(e.target.name)) return;
-  p.role = f.role.value || null;
-  p.shown = f.shown.value || null;
+  if (S.phase === 'lobby') { // roles change only in setup
+    p.role = f.role.value || null;
+    p.shown = f.shown.value || null;
+  }
   p.evil = f.evil.value === '' ? null : f.evil.value === '1';
   p.dead = f.dead.checked;
   p.voteUsed = f.voteUsed.checked;
@@ -386,6 +389,8 @@ function renderHost() {
   const spreadLine = S.script ? `<p class="spread"><small>${T_('spread', N)}</small>${spread}</p>` : '';
   const bl = bluffs();
   const bluffLine = bl.length ? `<p class="bluffs"><small>${T_('bluffsT')}:</small> ${bl.map(id => `<span class="mk">${icon(role(id))}${esc(role(id).name)}</span>`).join(' ')}</p>` : '';
+  // Characters who must not learn what they really are: the storyteller has to choose what they see.
+  const blind = S.players.filter(p => ['drunk', 'lunatic', 'marionette'].includes(p.role) && !p.shown);
   if (lobby) {
     // ── Setup stage: script, seats, town, deal. No night tools here.
     const seat = p => `<button class="seat" data-act="p" data-id="${esc(p.id)}"><i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b><small>${esc(role(p.role)?.name || '—')}</small></button>`;
@@ -407,6 +412,7 @@ function renderHost() {
           <p><button data-act="bluffRandom">${T_('random')}</button></p></section>
         <section class="wide"><h2>5. ${T_('s4')}</h2>
           ${setup.length ? `<p class="warn">${T_('setupWarn', setup.join(', '))}</p>` : ''}
+          ${blind.length ? `<p class="warn">${T_('seesWarn', blind.map(p => `${p.name} (${role(p.role).name})`).join(', '))}</p>` : ''}
           <p class="row">
             <button data-act="deal">${T_('deal')}</button>
             <button data-act="sendRoles"${S.sent ? ' disabled' : ''}>${S.sent ? T_('rolesSent') : T_('sendRoles')}</button>
