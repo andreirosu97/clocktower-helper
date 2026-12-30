@@ -18,7 +18,7 @@ const langBtn = () => `<button data-act="lang" class="lang" aria-label="Language
 const phaseLabel = (phase, n) => phase === 'lobby' ? T_('lobby') : `${T_(phase)} ${+n}`;
 
 /* ───────── Storyteller (host) ───────── */
-let S = null, dlgPid = null;
+let S = null, dlgPid = null, placing = null; // placing: reminder token waiting for a seat tap
 const conns = new Map(); // player id -> connection
 let fails = 0, lockedUntil = 0; // wrong-password throttle: 10 misses locks joins for a minute
 
@@ -60,6 +60,13 @@ const bluffPool = () => (S.script?.roles || []).filter(r => (r.team === 'townsfo
 const bluffs = () => (S.bluffs || []).filter(id => bluffPool().some(r => r.id === id));
 // Reminder token "roleId|text" -> chip
 const markChip = v => { const i = v.indexOf('|'); return `<span class="mk">${icon(role(v.slice(0, i)))}${esc(v.slice(i + 1))}</span>`; };
+
+// What the storyteller last showed this player (characters / players), as a board chip.
+const seen = p => {
+  const e = p.log?.at(-1);
+  const names = e ? [...e.roles.map(id => role(id)?.name).filter(Boolean), ...e.players] : [];
+  return names.length ? `<span class="mk seen">👁 ${esc(names.join(', '))}</span>` : '';
+};
 
 function hostMsg(c, m) {
   if (!m || typeof m !== 'object' || c.rejected) return;
@@ -168,6 +175,9 @@ function openDlg(pid, step) {
       const v = r.id + '|' + x;
       return `<label><input type="checkbox" name="mk" value="${esc(v)}"${marks.includes(v) ? ' checked' : ''}>${icon(r)}${esc(x)}</label>`;
     })).join('') || `<small>${T_('noMarkers')}</small>`}</div></details>
+    ${p.log?.length ? `<details><summary>${T_('shownLog')} (${p.log.length})</summary><ul class="log">${p.log.map(e =>
+      `<li>${T_('night')} ${+e.n}: ${[CARDS.includes(e.card) ? t('card_' + e.card) : '', e.text, ...e.roles.map(id => role(id)?.name), ...e.players].filter(Boolean).map(esc).join(' · ')}</li>`).join('')}</ul>
+      <button type="button" data-act="clearLog">${T_('clear')}</button></details>` : ''}
     <p class="row">
       <label class="chk"><input type="checkbox" name="dead"${p.dead ? ' checked' : ''}> ${T_('dead')}</label>
       <label class="chk"><input type="checkbox" name="voteUsed"${p.voteUsed ? ' checked' : ''}> ${T_('ghostVote')}</label>
@@ -225,7 +235,7 @@ const hostActs = {
     if (bag.length && bag.length !== n && !confirm(t('bagMismatch', bag.length, n))) return;
     const ids = bag.length ? shuffle(bag).slice(0, n) : deal(S.script.roles, n);
     if (!bag.length) S.bag = ids.filter(Boolean); // a random deal defines the town
-    S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; });
+    S.players.forEach((p, i) => { p.role = ids[i] || null; p.shown = null; p.evil = null; p.marks = []; p.log = []; });
     if (bluffs().length < 3) S.bluffs = shuffle(bluffPool()).slice(0, 3).map(r => r.id);
     sync();
   },
@@ -245,7 +255,17 @@ const hostActs = {
   bluff(d) { const b = S.bluffs = bluffs(), i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else if (b.length < 3) b.push(d.id); sync(); },
   bluffRandom() { S.bluffs = shuffle(bluffPool()).slice(0, 3).map(r => r.id); sync(); },
   bag(d) { const b = S.bag ||= [], i = b.indexOf(d.id); if (i >= 0) b.splice(i, 1); else b.push(d.id); sync(); },
-  p(d) { openDlg(d.id, d.step); },
+  p(d) {
+    if (placing) { // a token is in hand: this tap places or removes it
+      const m = player(d.id).marks ||= [], i = m.indexOf(placing);
+      if (i >= 0) m.splice(i, 1); else m.push(placing);
+      placing = null;
+      return sync();
+    }
+    openDlg(d.id, d.step);
+  },
+  place(d) { placing = placing === d.v ? null : d.v; render(); },
+  clearLog() { player(dlgPid).log = []; sync(); openDlg(dlgPid); },
   tog(d) { const p = player(d.id); setAwake(p, p.awake ? null : { mid: Date.now(), text: '' }); sync(); },
   done(d) { S.done[d.id] = !S.done[d.id]; sync(); },
   move(d) {
@@ -266,11 +286,15 @@ const hostActs = {
   },
   send() {
     const f = dlg.querySelector('form'), vals = n => [...f.querySelectorAll(`[name=${n}]:checked`)].map(i => i.value);
-    setAwake(player(dlgPid), {
+    const p = player(dlgPid), msg = {
       mid: Date.now(), card: CARDS.includes(f.card.value) ? f.card.value : null,
       text: f.text.value.slice(0, 500), roles: vals('mr'), players: vals('mp'),
       ask: f.askKind.value ? { kind: f.askKind.value, n: Math.max(1, Math.min(5, +f.askN.value || 1)) } : null,
-    });
+    };
+    setAwake(p, msg);
+    // Remember what was shown, so the board can remind the storyteller later (Pixie, Washerwoman, ...).
+    if (msg.card || msg.text || msg.roles.length || msg.players.length)
+      p.log = [...(p.log || []), { n: S.n, card: msg.card, text: msg.text, roles: msg.roles, players: msg.players }].slice(-10);
     sync();
   },
   sleep() { setAwake(player(dlgPid)); sync(); },
@@ -287,7 +311,7 @@ function renderHost() {
       <i class="dot${conns.get(p.id)?.open ? ' on' : ''}"></i>${icon(role(p.role), isEvil(p))}<b>${esc(p.name)}</b>
       <span>${esc(role(p.role)?.name || '—')}${p.shown ? ` <small>${T_('sees', role(p.shown)?.name)}</small>` : ''}</span>
       <small>${p.dead ? '💀 ' : ''}${p.voteUsed ? T_('voteUsed') + ' ' : ''}${esc(p.tags)}</small>
-      ${p.marks?.length ? `<span class="mks">${p.marks.map(markChip).join('')}</span>` : ''}
+      ${p.marks?.length || seen(p) ? `<span class="mks">${(p.marks || []).map(markChip).join('')}${seen(p)}</span>` : ''}
       ${p.reply ? `<em>${T_('chose', p.reply.join(', '))}</em>` : ''}</button>`;
   const night = S.phase === 'night' ? S.n : S.n + 1; // by day, preview the coming night
   const steps = S.script ? nightSteps(S.script.roles, S.sheet || {}, night === 1) : [];
@@ -297,14 +321,19 @@ function renderHost() {
   const need = dist(N);
   const spread = CORE.map((tm, i) => { const have = chosen.filter(r => r.team === tm).length;
     return `<span class="${have === need[i] ? 'ok' : ''}">${T_('team_' + tm)} <b>${have}/${need[i]}</b></span>`; }).join('');
-  const roleRow = r => `<li class="${inPlay(r.id).length || (lobby && bag.includes(r.id)) ? 'in' : ''}"${lobby && CORE.includes(r.team) ? ` data-act="bag" data-id="${esc(r.id)}"` : ''}>${icon(r)}<b>${lobby && bag.includes(r.id) ? '✓ ' : ''}${esc(r.name)}</b><small>${esc(abil(r))}</small></li>`;
+  // A character's reminder tokens as buttons: tap one, then tap a seat. Shows who holds it.
+  const toks = r => (r.reminders || []).length ? `<div class="toks">${r.reminders.map(x => {
+    const v = r.id + '|' + x, on = S.players.filter(p => p.marks?.includes(v)).map(p => p.name);
+    return `<button data-act="place" data-v="${esc(v)}" class="${placing === v ? 'primary' : ''}">${esc(x)}${on.length ? ' → ' + esc(on.join(', ')) : ''}</button>`;
+  }).join('')}</div>` : '';
+  const roleRow = r => `<li class="${inPlay(r.id).length || (lobby && bag.includes(r.id)) ? 'in' : ''}"${lobby && CORE.includes(r.team) ? ` data-act="bag" data-id="${esc(r.id)}"` : ''}>${icon(r)}<b>${lobby && bag.includes(r.id) ? '✓ ' : ''}${esc(r.name)}</b><small>${esc(abil(r))}</small>${!lobby && inPlay(r.id).length ? toks(r) : ''}</li>`;
   const scroll = [...app.querySelectorAll('aside')].map(e => e.scrollTop);
   const step = s => {
     const who = s.id === 'minioninfo' ? S.players.filter(p => role(p.role)?.team === 'minion')
       : s.id === 'demoninfo' ? S.players.filter(p => role(p.role)?.team === 'demon') : inPlay(s.id);
     return `<li class="${who.length ? '' : 'off '}${S.done[s.id] ? 'done' : ''}">
       <label class="chk"><input type="checkbox" data-act="done" data-id="${esc(s.id)}"${S.done[s.id] ? ' checked' : ''}> ${icon(role(s.id))}<b>${esc(role(s.id) ? s.name : t(s.id))}</b></label>
-      <small>${esc(role(s.id) ? tidy(s.reminder) : t(s.id + 'R'))}</small>
+      <small>${esc(role(s.id) ? tidy(s.reminder) : t(s.id + 'R'))}</small>${who.length && role(s.id) ? toks(role(s.id)) : ''}
       <div class="row">${who.map(p => `<span class="who">
         <button data-act="p" data-id="${esc(p.id)}" data-step="${esc(s.id)}">${p.dead ? '💀 ' : ''}${esc(p.name)}${role(s.id) && p.role !== s.id ? ' ' + T_('thinks') : ''}</button>
         <button data-act="tog" data-id="${esc(p.id)}" class="${p.awake ? 'primary' : ''}">${p.awake ? T_('sleep') : T_('wake')}</button>
@@ -358,7 +387,7 @@ function renderHost() {
         <button data-act="close" class="danger">${T_('closeRoom')}</button></div></details>`)}
       <div class="board">
         <aside><h2>${T_('characters')}</h2>${spreadLine}${bluffLine}${teams('roles')}</aside>
-        <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}</section>
+        <section class="circle" style="--w:${w.toFixed(2)}">${S.players.map(card).join('') || `<p class="empty">${T_('waiting')}</p>`}${placing ? `<p class="empty hint">${T_('placeHint', placing.slice(placing.indexOf('|') + 1))}</p>` : ''}</section>
         <aside><h2>${T_('nightOrder', night)}</h2><ol class="steps">${steps.map(step).join('') || `<li><small>${T_('noScriptLoaded')}</small></li>`}</ol></aside>
       </div>`;
     app.querySelectorAll('aside').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
