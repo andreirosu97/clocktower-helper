@@ -5,9 +5,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const DATA = 'https://raw.githubusercontent.com/ThePandemoniumInstitute/botc-release/main/resources/data/';
 const PREFIX = 'botc-helper-';
 const CORE = ['townsfolk', 'outsider', 'minion', 'demon'];
-// Built-in scripts. Editions are read from the official data by edition id; "pot" is a fixed id list.
-const PRESETS = { tb: 'Trouble Brewing', snv: 'Sects & Violets', bmr: 'Bad Moon Rising', pot: 'The Passage of Time' };
-const POT = 'shugenja pixie general snakecharmer monk savant alsaahir engineer huntsman fisherman princess cannibal banshee plaguedoctor barber mutant damsel puzzlemaster psychopath wizard boomdandy organgrinder imp shabaloth fanggu harlot butcher gangster voudon sentinel'.split(' ');
+// Built-in scripts. Editions are read from the official data by edition id; FIXED holds scripts given as id lists.
+const PRESETS = { tb: 'Trouble Brewing', snv: 'Sects & Violets', bmr: 'Bad Moon Rising', pot: 'The Passage of Time', agc: 'A Grimm Chorus' };
+const FIXED = {
+  pot: 'shugenja pixie general snakecharmer monk savant alsaahir engineer huntsman fisherman princess cannibal banshee plaguedoctor barber mutant damsel puzzlemaster psychopath wizard boomdandy organgrinder imp shabaloth fanggu harlot butcher gangster voudon sentinel'.split(' '),
+  agc: 'general villageidiot towncrier innkeeper gambler exorcist amnesiac nightwatchman slayer fisherman soldier minstrel cannibal damsel drunk golem politician godfather summoner assassin scarletwoman yaggababble pukka ojo po thief harlot judge beggar scapegoat'.split(' '),
+};
 const TEAMS = ['townsfolk', 'outsider', 'minion', 'demon', 'traveller', 'fabled', 'loric', 'unknown'];
 const app = $('#app'), dlg = $('#dlg');
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -115,7 +118,7 @@ async function loadScript(src) {
     const [roles, sheet] = await Promise.all(['roles.json', 'nightsheet.json'].map(f => fetch(DATA + f).then(r => r.json())))
       .catch(() => { alert(t('dataFail')); return [[], {}]; });
     const json = src instanceof File ? JSON.parse(await src.text())
-      : [{ id: '_meta', name: PRESETS[src] }, ...(src === 'pot' ? POT : roles.filter(r => r.edition === src && CORE.includes(r.team)).map(r => r.id))];
+      : [{ id: '_meta', name: PRESETS[src] }, ...(FIXED[src] || roles.filter(r => r.edition === src && CORE.includes(r.team)).map(r => r.id))];
     if (!Array.isArray(json)) throw new Error(t('notArray'));
     S.sheet = sheet;
     S.script = parseScript(json, Object.fromEntries(roles.map(r => [r.id, r])));

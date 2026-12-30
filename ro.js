@@ -96,4 +96,17 @@ const RO_ABILITY = {
   gangster: 'O dată pe zi, poți alege să ucizi un vecin în viață, dacă celălalt vecin al tău în viață este de acord.',
   voudon: 'Doar tu și morții puteți vota. Ei nu au nevoie de jeton de vot pentru asta. Nu este necesară o majoritate de 50%.',
   sentinel: 'Ar putea fi 1 Străin în plus sau în minus în joc.',
+  // A Grimm Chorus
+  villageidiot: 'În fiecare noapte, alege un jucător: îi afli alinierea. [+0 până la +2 Village Idiot. 1 dintre cei în plus este beat]',
+  amnesiac: 'Nu știi care este abilitatea ta. În fiecare zi, ghicește în privat care este: afli cât de aproape ești.',
+  nightwatchman: 'O dată pe joc, noaptea, alege un jucător: el află că tu ești Nightwatchman.',
+  golem: 'Poți nominaliza o singură dată pe joc. Când o faci, dacă cel nominalizat nu este Demonul, moare.',
+  politician: 'Dacă ai fost jucătorul cel mai responsabil pentru înfrângerea echipei tale, îți schimbi alinierea și câștigi, chiar și mort.',
+  summoner: 'Primești 3 bluff-uri. În a 3-a noapte, alege un jucător: devine un Demon rău, la alegerea ta. [Fără Demon]',
+  yaggababble: 'La început afli o frază secretă. Pentru fiecare dată când ai spus-o public azi, ar putea muri un jucător.',
+  ojo: 'În fiecare noapte*, alege un personaj: moare. Dacă nu este în joc, Povestitorul alege cine moare.',
+  thief: 'În fiecare noapte, alege un jucător (nu pe tine): votul lui contează negativ mâine.',
+  judge: 'O dată pe joc, dacă alt jucător a nominalizat, poți alege să forțezi execuția curentă să treacă sau să pice.',
+  beggar: 'Trebuie să folosești un jeton de vot ca să votezi. Dacă un jucător mort ți-l dă pe al lui, îi afli alinierea. Ești treaz și sănătos.',
+  scapegoat: 'Dacă un jucător cu aceeași aliniere ca tine este executat, ai putea fi executat tu în locul lui.',
 };
