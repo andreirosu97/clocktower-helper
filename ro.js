@@ -109,4 +109,14 @@ const RO_ABILITY = {
   judge: 'O dată pe joc, dacă alt jucător a nominalizat, poți alege să forțezi execuția curentă să treacă sau să pice.',
   beggar: 'Trebuie să folosești un jeton de vot ca să votezi. Dacă un jucător mort ți-l dă pe al lui, îi afli alinierea. Ești treaz și sănătos.',
   scapegoat: 'Dacă un jucător cu aceeași aliniere ca tine este executat, ai putea fi executat tu în locul lui.',
+  // One in one out
+  steward: 'La început afli 1 jucător bun.',
+  knight: 'La început afli 2 jucători care nu sunt Demonul.',
+  highpriestess: 'În fiecare noapte afli cu ce jucător crede Povestitorul că ar trebui să vorbești cel mai mult.',
+  farmer: 'Când mori noaptea, un jucător bun în viață devine Farmer.',
+  ogre: 'În prima ta noapte, alege un jucător (nu pe tine): preiei alinierea lui (fără să știi care este), chiar dacă ești beat sau otrăvit.',
+  harpy: 'În fiecare noapte, alege 2 jucători: mâine, primul este „nebun” că al doilea este rău, altfel unul sau amândoi ar putea muri.',
+  mezepheles: 'La început afli un cuvânt secret. Primul jucător bun care spune acest cuvânt devine rău în acea noapte.',
+  kazali: 'În fiecare noapte*, alege un jucător: moare. [Tu alegi care jucători sunt care Acoliți. -? până la +? Străini]',
+  spiritofivory: 'Nu poate exista mai mult de 1 jucător rău în plus.',
 };

@@ -6,10 +6,11 @@ const DATA = 'https://raw.githubusercontent.com/ThePandemoniumInstitute/botc-rel
 const PREFIX = 'botc-helper-';
 const CORE = ['townsfolk', 'outsider', 'minion', 'demon'];
 // Built-in scripts. Editions are read from the official data by edition id; FIXED holds scripts given as id lists.
-const PRESETS = { tb: 'Trouble Brewing', snv: 'Sects & Violets', bmr: 'Bad Moon Rising', pot: 'The Passage of Time', agc: 'A Grimm Chorus' };
+const PRESETS = { tb: 'Trouble Brewing', snv: 'Sects & Violets', bmr: 'Bad Moon Rising', pot: 'The Passage of Time', agc: 'A Grimm Chorus', oio: 'One in one out' };
 const FIXED = {
   pot: 'shugenja pixie general snakecharmer monk savant alsaahir engineer huntsman fisherman princess cannibal banshee plaguedoctor barber mutant damsel puzzlemaster psychopath wizard boomdandy organgrinder imp shabaloth fanggu harlot butcher gangster voudon sentinel'.split(' '),
   agc: 'general villageidiot towncrier innkeeper gambler exorcist amnesiac nightwatchman slayer fisherman soldier minstrel cannibal damsel drunk golem politician godfather summoner assassin scarletwoman yaggababble pukka ojo po thief harlot judge beggar scapegoat'.split(' '),
+  oio: 'steward knight highpriestess villageidiot snakecharmer fortuneteller oracle monk amnesiac fisherman seamstress farmer cannibal ogre goon recluse drunk poisoner harpy spy mezepheles kazali imp ojo fanggu spiritofivory'.split(' '),
 };
 const TEAMS = ['townsfolk', 'outsider', 'minion', 'demon', 'traveller', 'fabled', 'loric', 'unknown'];
 const app = $('#app'), dlg = $('#dlg');
